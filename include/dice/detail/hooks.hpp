@@ -2,6 +2,7 @@
 
 #include "odds/bigint.hpp"
 
+#include <cstdint>
 #include <type_traits>
 #include <vector>
 
@@ -17,6 +18,15 @@ Weight unit_weight() {
         return odds::BigInt{1};
     } else {
         return static_cast<Weight>(1);
+    }
+}
+
+template <class Weight>
+Weight int_weight(int weight) {
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        return odds::BigInt{static_cast<std::uint64_t>(weight)};
+    } else {
+        return static_cast<Weight>(weight);
     }
 }
 

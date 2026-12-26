@@ -119,6 +119,31 @@ int main(int argc, char** argv) {
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");
+    expect(run_dice("odds 'd{1:1,6:2}'", out, err) == 0, "odds weighted die succeeds");
+    expect(out.find("\"expression\": \"1d{1:1,6:2}\"") != std::string::npos,
+           "odds json reports weighted die");
+    expect(out.find("\"value\": 1, \"weight\": 1") != std::string::npos, "weighted die weight for 1");
+    expect(out.find("\"value\": 6, \"weight\": 2") != std::string::npos, "weighted die weight for 6");
+    expect(out.find("\"total\": 3") != std::string::npos, "weighted die total mass");
+    expect(run_dice("odds '3d{1:1,6:2}'", out, err) == 0, "odds 3 weighted dice succeeds");
+    expect(out.find("\"expression\": \"3d{1:1,6:2}\"") != std::string::npos,
+           "odds json reports 3 weighted dice");
+    expect(out.find("\"value\": 3, \"weight\": 1") != std::string::npos, "3 weighted dice include 3");
+    expect(out.find("\"value\": 18, \"weight\": 8") != std::string::npos,
+           "3 weighted dice include 18");
+    expect(out.find("\"total\": 27") != std::string::npos, "3 weighted dice total mass");
+    expect(run_dice("odds 'd{1:1,6:2}>=6'", out, err) == 0, "odds weighted condition succeeds");
+    expect(out.find("\"value\": 1, \"weight\": 2") != std::string::npos,
+           "weighted condition counts hits");
+    expect(run_dice("odds '2d{1:1,6:2}kh1'", out, err) == 0, "odds weighted keep succeeds");
+    expect(run_dice("roll 'd{1:1,6:2}'", out, err) == 0, "roll weighted die succeeds");
+    expect(out.rfind("dice ", 0) == 0, "weighted roll prints dice line");
+    expect(out.find("\ntotal ") != std::string::npos, "weighted roll prints total");
+    expect(run_dice("odds 'd{1:0}'", out, err) == 1, "zero weight exits 1");
+    expect(!err.empty(), "zero weight writes stderr");
+    expect(run_dice("odds 'd{}'", out, err) == 1, "empty weighted die exits 1");
+    expect(!err.empty(), "empty weighted die writes stderr");
+
     expect(run_dice("odds '2d6*2147483648'", out, err) == 1, "overflowing multiplier exits 1");
     expect(!err.empty(), "overflowing multiplier writes stderr");
     expect(run_dice("odds '2000000000*2'", out, err) == 1, "scaled total overflow exits 1");

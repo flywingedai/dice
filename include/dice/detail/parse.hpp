@@ -7,6 +7,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace dice::detail {
@@ -150,8 +151,7 @@ private:
         }
 
         if (consume('d')) {
-            const int sides = parse_int();
-            Roll die = Roll::die(sides);
+            Roll die = peek() == '{' ? parse_weighted() : Roll::die(parse_int());
             Roll rolled = has_keep() ? parse_keep(die, count) : count * die;
             return parse_explode(parse_condition(rolled));
         }
@@ -161,6 +161,29 @@ private:
         }
         Roll constant = Roll::constant(count);
         return parse_explode(parse_condition(constant));
+    }
+
+    Roll parse_weighted() {
+        if (!consume('{')) {
+            throw Error("expected '{' in roll string");
+        }
+        std::vector<std::pair<int, int>> faces;
+        if (peek() != '}') {
+            while (true) {
+                const int face = parse_signed_int();
+                if (!consume(':')) {
+                    throw Error("expected ':' in weighted die");
+                }
+                faces.push_back({face, parse_signed_int()});
+                if (!consume(',')) {
+                    break;
+                }
+            }
+        }
+        if (!consume('}')) {
+            throw Error("missing '}' in roll string");
+        }
+        return Roll::weighted(std::move(faces));
     }
 
     bool has_keep() const {

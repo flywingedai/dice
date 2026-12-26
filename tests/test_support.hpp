@@ -8,6 +8,8 @@
 #include <limits>
 #include <random>
 #include <string>
+#include <utility>
+#include <vector>
 
 inline int g_failures = 0;
 
@@ -54,6 +56,37 @@ void test_backend(const char* suite_name) {
         expect(near(die.at_least(3), 4.0L / 6.0L), "d6 at_least(3)");
         expect(near(die.at_most(2), 2.0L / 6.0L), "d6 at_most(2)");
         expect(near(die.range(3, 5), 3.0L / 6.0L), "d6 range(3,5)");
+    }
+
+    {
+        const Roll die = Roll::weighted({{1, 1}, {6, 2}});
+        const auto dist = die.odds();
+        expect(dist.size() == 2, "weighted die has 2 faces");
+        expect(mass_of(dist, 6) == mass_of(dist, 1) + mass_of(dist, 1),
+               "weighted die uses integer mass");
+        expect(near(die.mean(), 13.0L / 3.0L), "weighted die mean");
+        expect(near(die.at_least(6), 2.0L / 3.0L), "weighted die at_least(6)");
+        expect(near((3 * die).mean(), 13.0L), "3 weighted dice mean");
+        expect(near(die.multiply(2).mean(), 26.0L / 3.0L), "weighted die multiply mean");
+        expect(near((die >= 6).mean(), 2.0L / 3.0L), "weighted die condition mean");
+        expect(near(die.keep_high(2, 1).mean() > die.mean(), true), "weighted keep high raises mean");
+
+        const Roll combined = Roll::weighted({{6, 1}, {1, 1}, {6, 1}});
+        expect(combined.str() == "1d{1:1,6:2}", "duplicate faces combine");
+        expect(near(combined.mean(), die.mean()), "combined duplicates match");
+
+        const Roll signed_faces = Roll::weighted({{-2, 1}, {3, 2}});
+        expect(near(signed_faces.mean(), 4.0L / 3.0L), "weighted die allows negative faces");
+
+        std::mt19937_64 rng{8};
+        const auto outcome = die.roll(rng);
+        expect(outcome.dice.size() == 1, "weighted roll records the face");
+        expect(outcome.dice[0] == 1 || outcome.dice[0] == 6, "weighted face is in the map");
+        expect(outcome.total == outcome.dice[0], "weighted total is the face");
+
+        const auto exploded = die.explode_eq(6, 1).odds();
+        expect(exploded.find(6) == nullptr, "weighted explode replaces 6");
+        expect(exploded.size() > 0, "weighted explode still finishes");
     }
 
     {
@@ -243,6 +276,24 @@ void test_backend(const char* suite_name) {
                "100d100 exceeds odds table size");
         expect(Roll::die(1000).odds().size() == 1000, "d1000 still works");
         expect((100 * Roll::die(6)).odds().size() == 501, "100d6 still works");
+
+        expect(throws_error([&] { (void)Roll::weighted({}); }), "empty weighted die throws");
+        expect(throws_error([&] { (void)Roll::weighted({{1, 0}}); }), "zero weight throws");
+        expect(throws_error([&] { (void)Roll::weighted({{1, -1}}); }), "negative weight throws");
+        expect(throws_error([&] {
+                   (void)Roll::weighted({{1, std::numeric_limits<int>::max()}, {1, 1}});
+               }),
+               "combined weight overflow throws");
+
+        std::vector<std::pair<int, int>> wide;
+        wide.reserve(2001);
+        for (int face = 0; face < 2001; ++face) {
+            wide.push_back({face, 1});
+        }
+        expect(throws_error([&] { (void)Roll::weighted(wide).odds(); }),
+               "weighted die above odds-table cap throws");
+        wide.pop_back();
+        expect(Roll::weighted(wide).odds().size() == 2000, "weighted die at odds-table cap works");
     }
 
     {
@@ -331,6 +382,16 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip("2d6*-3", "2d6*-3");
     round_trip("2d20kh1>=15", "2d20kh1>=15");
+    round_trip("d{1:1,6:2}", "1d{1:1,6:2}");
+    round_trip("  d { 1 : 1 , 6 : 2 }  ", "1d{1:1,6:2}");
+    round_trip("3d{1:1,6:2}", "3d{1:1,6:2}");
+    round_trip("d{6:1,1:1,6:1}", "1d{1:1,6:2}");
+    round_trip("d{-2:1,3:2}", "1d{-2:1,3:2}");
+    round_trip("d{1:1,6:2}>=6", "1d{1:1,6:2}>=6");
+    round_trip("2d{1:1,6:2}kh1", "2d{1:1,6:2}kh1");
+    round_trip("d{1:1,6:2}!>=6", "1d{1:1,6:2}!>=6");
+    round_trip("d{1:1,6:2}*2", "1d{1:1,6:2}*2");
+    round_trip("3d{1:1,6:2}>=10", "3d{1:1,6:2}>=10");
 
     expect(near(parse("3d6").mean(), 10.5L), "parsed 3d6 mean");
     expect(near(parse("2d6*3").mean(), 21.0L), "parsed 2d6*3 mean");
@@ -355,6 +416,12 @@ void test_strings(Parse parse, Save save) {
     expect(parse("2d6").odds().size() == 11, "parsed tabletop 2d6");
     expect(parse("4d6kh3").odds().size() > 0, "parsed tabletop 4d6kh3");
     expect(parse("2d20kh1").odds().size() > 0, "parsed tabletop 2d20kh1");
+    expect(near(parse("d{1:1,6:2}").mean(), 13.0L / 3.0L), "parsed weighted die mean");
+    expect(near(parse("3d{1:1,6:2}").mean(), 13.0L), "parsed 3 weighted dice mean");
+    expect(near(parse("d{1:1,6:2}>=6").mean(), 2.0L / 3.0L), "parsed weighted condition mean");
+    expect(parse("2d{1:1,6:2}kh1").odds().size() > 0, "parsed weighted keep odds");
+    expect(parse("d{1:1,6:2}!>=6").odds().size() > 0, "parsed weighted explode odds");
+    expect(near(parse("d{1:1,6:2}*2").mean(), 26.0L / 3.0L), "parsed weighted multiply mean");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
@@ -391,6 +458,13 @@ void test_strings(Parse parse, Save save) {
     expect_throw("2d6*-2147483649", "multiplier below INT_MIN throws");
     expect_throw("2d6*", "missing multiplier throws");
     expect_throw("2d6*1d6", "non-constant multiplier throws");
+    expect_throw("d{}", "empty weighted die throws");
+    expect_throw("d{1:0}", "zero weight throws");
+    expect_throw("d{1:-1}", "negative weight throws");
+    expect_throw("d{1:1,1:2147483647}", "combined weight overflow throws");
+    expect_throw("d{1:2147483648}", "weight above INT_MAX throws");
+    expect_throw("d{1}", "weighted die missing weight throws");
+    expect_throw("d{1:1", "unclosed weighted die throws");
 
     bool scaled_overflow = false;
     try {

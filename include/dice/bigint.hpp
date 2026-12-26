@@ -9,8 +9,10 @@
 #include "odds/odds.hpp"
 
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace dice::bigint {
 
@@ -25,6 +27,11 @@ using Roll = detail::BasicRoll<Odds, max_odds_size>;
 
 /// n-sided die with faces `1..n`.
 inline Roll d(int sides) { return Roll::die(sides); }
+
+/// Weighted die. Each pair is `{face, weight}`.
+inline Roll weighted(std::initializer_list<std::pair<int, int>> faces) {
+    return Roll::weighted(faces);
+}
 
 /// Constant roll with a single outcome.
 inline Roll constant(int value) { return Roll::constant(value); }

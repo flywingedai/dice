@@ -19,7 +19,7 @@
 
 namespace dice::detail {
 
-enum class Kind { die, constant, sum, repeat, condition, keep, explode, multiply };
+enum class Kind { die, weighted, constant, sum, repeat, condition, keep, explode, multiply };
 
 enum class Cond { ge, le, gt, lt, eq, ne, range };
 
@@ -27,6 +27,7 @@ struct Node {
     Kind kind = Kind::constant;
     int sides = 0;
     int value = 0;
+    std::vector<std::pair<int, int>> faces;
     int range_hi = 0;
     int count = 0;
     bool keep_high = true;
@@ -107,6 +108,8 @@ inline int scaled_total(int value, int factor) {
     return static_cast<int>(scaled);
 }
 
+inline bool is_die_kind(Kind kind) { return kind == Kind::die || kind == Kind::weighted; }
+
 inline constexpr int max_die_sides = 1000;
 inline constexpr int max_pool_size = 100;
 inline constexpr int max_keep_times = 10;
@@ -133,6 +136,31 @@ public:
         node->kind = Kind::die;
         node->sides = sides;
         return BasicRoll{std::move(node)};
+    }
+
+    static BasicRoll weighted(std::vector<std::pair<int, int>> faces) {
+        if (faces.empty()) {
+            throw Error("weighted die requires at least one face");
+        }
+        std::map<int, int> combined;
+        for (const auto& [face, weight] : faces) {
+            if (weight < 1) {
+                throw Error("weighted die requires positive weights");
+            }
+            const long long next = static_cast<long long>(combined[face]) + weight;
+            if (next > std::numeric_limits<int>::max()) {
+                throw Error("weighted die combined weight exceeds int");
+            }
+            combined[face] = static_cast<int>(next);
+        }
+        auto node = std::make_shared<Node>();
+        node->kind = Kind::weighted;
+        node->faces.assign(combined.begin(), combined.end());
+        return BasicRoll{std::move(node)};
+    }
+
+    static BasicRoll weighted(std::initializer_list<std::pair<int, int>> faces) {
+        return weighted(std::vector<std::pair<int, int>>(faces));
     }
 
     static BasicRoll constant(int value) { return BasicRoll{make_constant(value)}; }
@@ -417,6 +445,14 @@ private:
                 }
                 return dist;
             }
+            case Kind::weighted: {
+                Odds dist = make_odds();
+                using Weight = std::decay_t<decltype(dist.total())>;
+                for (const auto& [face, weight] : node.faces) {
+                    check_status(dist.add(face, int_weight<Weight>(weight)), "weighted die odds");
+                }
+                return dist;
+            }
             case Kind::constant: {
                 Odds dist = make_odds();
                 check_status(dist.add(node.value, unit_weight<std::decay_t<decltype(dist.total())>>()),
@@ -620,10 +656,25 @@ private:
         return out.str();
     }
 
+    static std::string print_weighted(const Node& node) {
+        std::ostringstream out;
+        out << "d{";
+        for (std::size_t i = 0; i < node.faces.size(); ++i) {
+            if (i != 0) {
+                out << ',';
+            }
+            out << node.faces[i].first << ':' << node.faces[i].second;
+        }
+        out << '}';
+        return out.str();
+    }
+
     static std::string print_node(const Node& node) {
         switch (node.kind) {
             case Kind::die:
                 return "1d" + std::to_string(node.sides);
+            case Kind::weighted:
+                return "1" + print_weighted(node);
             case Kind::constant:
                 return std::to_string(node.value);
             case Kind::sum: {
@@ -648,6 +699,9 @@ private:
                 if (child.kind == Kind::die) {
                     return std::to_string(node.count) + "d" + std::to_string(child.sides);
                 }
+                if (child.kind == Kind::weighted) {
+                    return std::to_string(node.count) + print_weighted(child);
+                }
                 return std::to_string(node.count) + "(" + print_node(child) + ")";
             }
             case Kind::condition: {
@@ -658,7 +712,7 @@ private:
                 std::string body = print_node(child);
                 const bool wrap = child.kind == Kind::sum || child.kind == Kind::multiply ||
                                   (child.kind == Kind::repeat &&
-                                   child.children.front()->kind != Kind::die);
+                                   !is_die_kind(child.children.front()->kind));
                 if (wrap) {
                     body = "(" + body + ")";
                 }
@@ -669,6 +723,8 @@ private:
                 std::string body;
                 if (child.kind == Kind::die) {
                     body = std::to_string(node.count) + "d" + std::to_string(child.sides);
+                } else if (child.kind == Kind::weighted) {
+                    body = std::to_string(node.count) + print_weighted(child);
                 } else {
                     body = std::to_string(node.count) + "(" + print_node(child) + ")";
                 }
@@ -677,7 +733,7 @@ private:
             case Kind::explode: {
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
-                if (child.kind != Kind::die) {
+                if (!is_die_kind(child.kind)) {
                     body = "(" + body + ")";
                 }
                 body += "!";
@@ -705,6 +761,25 @@ private:
             case Kind::die: {
                 std::uniform_int_distribution<int> dist(1, node.sides);
                 const int face = dist(rng);
+                outcome.total = face;
+                outcome.dice = {face};
+                return outcome;
+            }
+            case Kind::weighted: {
+                unsigned long long total = 0;
+                for (const auto& entry : node.faces) {
+                    total += static_cast<unsigned long long>(entry.second);
+                }
+                std::uniform_int_distribution<unsigned long long> dist(0, total - 1);
+                unsigned long long ticket = dist(rng);
+                int face = node.faces.back().first;
+                for (const auto& [candidate, weight] : node.faces) {
+                    if (ticket < static_cast<unsigned long long>(weight)) {
+                        face = candidate;
+                        break;
+                    }
+                    ticket -= static_cast<unsigned long long>(weight);
+                }
                 outcome.total = face;
                 outcome.dice = {face};
                 return outcome;
