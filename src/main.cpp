@@ -89,7 +89,8 @@ void print_help() {
     std::cout << "dice roll <expr>     roll and print faces, then the total\n"
               << "dice odds <expr>     print outcome weights as JSON\n"
               << "dice mode [int|float]\n"
-              << "                     show or set the odds backend\n";
+              << "                     show or set the odds backend\n"
+              << "dice --help          show this help\n";
 }
 
 void print_roll(const dice::Outcome& outcome) {
