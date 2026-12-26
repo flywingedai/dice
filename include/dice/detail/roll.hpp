@@ -98,6 +98,13 @@ inline std::vector<int> consecutive_ranks(int count) {
     return ranks;
 }
 
+inline constexpr int max_die_sides = 1000;
+inline constexpr int max_pool_size = 100;
+inline constexpr int max_keep_times = 10;
+inline constexpr std::size_t max_keep_tuples = 10000;
+inline constexpr int max_explode = 20;
+inline constexpr std::size_t max_odds_entries = 2000;
+
 template <class Odds, std::size_t MaxOddsSize = 800>
 class BasicRoll {
 public:
@@ -110,6 +117,9 @@ public:
         if (sides < 1) {
             throw Error("d(n) requires n >= 1");
         }
+        if (sides > max_die_sides) {
+            throw Error("d(n) requires n <= " + std::to_string(max_die_sides));
+        }
         auto node = std::make_shared<Node>();
         node->kind = Kind::die;
         node->sides = sides;
@@ -118,7 +128,7 @@ public:
 
     static BasicRoll constant(int value) { return BasicRoll{make_constant(value)}; }
 
-    Odds odds() const { return build_odds(*node_); }
+    Odds odds() const { return checked_odds(build_odds(*node_)); }
 
     int sample() const { return sample(default_engine()); }
 
@@ -196,7 +206,7 @@ public:
 
     /// Reroll and add while the latest result is at least `threshold`.
     /// `max_explosions < 0` means the software odds-size cap chooses the limit.
-    /// An explicit max is honored even if the odds grow past that cap.
+    /// An explicit max must be at most `max_explode`.
     BasicRoll explode_ge(int threshold, int max_explosions = -1) const {
         return make_explode(Cond::ge, threshold, max_explosions);
     }
@@ -296,6 +306,9 @@ private:
         if (count < 1) {
             throw Error("repetition count must be >= 1");
         }
+        if (count > max_pool_size) {
+            throw Error("repetition count must be <= " + std::to_string(max_pool_size));
+        }
         if (count == 1) {
             return roll;
         }
@@ -309,6 +322,9 @@ private:
     BasicRoll make_keep(int times, std::vector<int> ranks, bool high) const {
         if (times < 1) {
             throw Error("keep requires times >= 1");
+        }
+        if (times > max_keep_times) {
+            throw Error("keep requires times <= " + std::to_string(max_keep_times));
         }
         if (ranks.empty()) {
             throw Error("keep requires at least one rank");
@@ -335,6 +351,9 @@ private:
     BasicRoll make_explode(Cond cond, int threshold, int max_explosions) const {
         if (max_explosions == 0 || max_explosions < -1) {
             throw Error("explode max must be >= 1");
+        }
+        if (max_explosions > max_explode) {
+            throw Error("explode max must be <= " + std::to_string(max_explode));
         }
         auto node = std::make_shared<Node>();
         node->kind = Kind::explode;
@@ -390,6 +409,7 @@ private:
                 Odds dist = build_odds(*node.children.front());
                 for (std::size_t i = 1; i < node.children.size(); ++i) {
                     check_status(dist.convolve(build_odds(*node.children[i])), "sum odds");
+                    dist = checked_odds(std::move(dist));
                 }
                 return dist;
             }
@@ -398,6 +418,7 @@ private:
                 Odds dist = child.copy();
                 for (int i = 1; i < node.count; ++i) {
                     check_status(dist.convolve(child), "repeat odds");
+                    dist = checked_odds(std::move(dist));
                 }
                 return dist;
             }
@@ -418,6 +439,13 @@ private:
                                     node.count);
         }
         throw Error("unknown roll kind");
+    }
+
+    static Odds checked_odds(Odds dist) {
+        if (dist.size() > max_odds_entries) {
+            throw Error("odds table exceeds " + std::to_string(max_odds_entries) + " outcomes");
+        }
+        return dist;
     }
 
     static void add_scaled(Odds& dist, int total, const auto& left, const auto& right) {
@@ -476,6 +504,11 @@ private:
             if (software_limit && next_finished.size() + next_exploding.size() > MaxOddsSize) {
                 break;
             }
+            if (!software_limit &&
+                next_finished.size() + next_exploding.size() > max_odds_entries) {
+                throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
+                            " outcomes");
+            }
             finished = std::move(next_finished);
             exploding = std::move(next_exploding);
             ++explosions;
@@ -511,6 +544,9 @@ private:
                     grown.push_back(entry.data);
                     std::sort(grown.begin(), grown.end());
                     next[grown] = weight_add(next[grown], weight_mul(weight, entry.weight));
+                    if (next.size() > max_keep_tuples) {
+                        throw Error("keep odds exceed computation limit");
+                    }
                 }
             }
             current = std::move(next);
