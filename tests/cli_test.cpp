@@ -20,12 +20,12 @@ std::string read_file(const fs::path& path) {
     return out.str();
 }
 
-int run_dice(const std::string& args, std::string& out, std::string& err) {
+int run_dice_env(const std::string& env, const std::string& args, std::string& out,
+                 std::string& err) {
     const fs::path out_path = g_config / "stdout.txt";
     const fs::path err_path = g_config / "stderr.txt";
-    const std::string command = "XDG_CONFIG_HOME=\"" + g_config.string() + "\" \"" + g_dice + "\" " +
-                                args + " >\"" + out_path.string() + "\" 2>\"" + err_path.string() +
-                                "\"";
+    const std::string command = env + " \"" + g_dice + "\" " + args + " >\"" + out_path.string() +
+                                "\" 2>\"" + err_path.string() + "\"";
     const int status = std::system(command.c_str());
     out = read_file(out_path);
     err = read_file(err_path);
@@ -33,6 +33,10 @@ int run_dice(const std::string& args, std::string& out, std::string& err) {
         return -1;
     }
     return WEXITSTATUS(status);
+}
+
+int run_dice(const std::string& args, std::string& out, std::string& err) {
+    return run_dice_env("XDG_CONFIG_HOME=\"" + g_config.string() + "\"", args, out, err);
 }
 
 int main(int argc, char** argv) {
@@ -97,6 +101,13 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '1d6!500>=6'", out, err) == 1, "explode max 500 exits 1");
     expect(!err.empty(), "explode max 500 writes stderr");
     expect(run_dice("mode maybe", out, err) != 0, "invalid mode fails");
+
+    expect(run_dice_env("env -u HOME -u XDG_CONFIG_HOME", "odds 1d6", out, err) == 0,
+           "odds without HOME succeeds");
+    expect(out.find("\"mode\": \"int\"") != std::string::npos, "odds without HOME uses int mode");
+    expect(run_dice_env("env -u HOME -u XDG_CONFIG_HOME", "roll 1d6", out, err) == 0,
+           "roll without HOME succeeds");
+    expect(out.rfind("dice ", 0) == 0, "roll without HOME prints dice line");
 
     fs::remove_all(g_config);
     return finish_tests("dice_cli_test");
