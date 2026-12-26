@@ -62,7 +62,7 @@ Explode without a count stops when the odds table reaches the software size cap:
 
 ## Limits
 
-A die has at most 1000 sides. A pool has at most 100 rolls. Keep uses at most 10 rolls and 10000 intermediate combinations. Explode max is at most 20. Any odds table is limited to 2000 outcomes. Expressions that exceed these limits throw `dice::Error`.
+A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at most 10 rolls and 10000 intermediate combinations. Explode max is at most 20. Any odds table is limited to 2000 outcomes. Expressions that exceed these limits throw `dice::Error`.
 
 ## Odds output
 
