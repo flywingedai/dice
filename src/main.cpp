@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -30,14 +31,14 @@ std::string join_args(int argc, char** argv, int start) {
     return text;
 }
 
-std::filesystem::path mode_path() {
+std::optional<std::filesystem::path> mode_path() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && xdg[0] != '\0') {
         return std::filesystem::path(xdg) / "dice" / "mode";
     }
     if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
         return std::filesystem::path(home) / ".config" / "dice" / "mode";
     }
-    fail("HOME or XDG_CONFIG_HOME is required to store dice mode");
+    return std::nullopt;
 }
 
 Mode parse_mode(std::string_view text) {
@@ -56,7 +57,10 @@ const char* mode_name(Mode mode) {
 
 Mode load_mode() {
     const auto path = mode_path();
-    std::ifstream in(path);
+    if (!path) {
+        return Mode::integer;
+    }
+    std::ifstream in(*path);
     if (!in) {
         return Mode::integer;
     }
@@ -70,8 +74,11 @@ Mode load_mode() {
 
 void save_mode(Mode mode) {
     const auto path = mode_path();
-    std::filesystem::create_directories(path.parent_path());
-    std::ofstream out(path);
+    if (!path) {
+        fail("HOME or XDG_CONFIG_HOME is required to store dice mode");
+    }
+    std::filesystem::create_directories(path->parent_path());
+    std::ofstream out(*path);
     if (!out) {
         fail("could not write dice mode");
     }

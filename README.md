@@ -22,7 +22,7 @@ dice mode int
 dice mode float
 ```
 
-`dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`.
+`dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll` and `odds` use `int`.
 
 Quote expressions that contain `>`, `<`, or `!`:
 
