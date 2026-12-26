@@ -4,6 +4,7 @@
 #include "dice/error.hpp"
 
 #include <cctype>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,15 +65,24 @@ private:
         return text_.compare(pos_, token.size(), token) == 0;
     }
 
-    int parse_int() {
+    unsigned long long parse_magnitude(unsigned long long limit) {
         if (!std::isdigit(static_cast<unsigned char>(peek()))) {
             throw Error("expected integer in roll string");
         }
-        int value = 0;
+        unsigned long long value = 0;
         while (std::isdigit(static_cast<unsigned char>(peek()))) {
-            value = value * 10 + (get() - '0');
+            const unsigned digit = static_cast<unsigned>(get() - '0');
+            if (value > limit / 10 || (value == limit / 10 && digit > limit % 10)) {
+                throw Error("integer out of range in roll string");
+            }
+            value = value * 10 + digit;
         }
         return value;
+    }
+
+    int parse_int() {
+        return static_cast<int>(
+            parse_magnitude(static_cast<unsigned long long>(std::numeric_limits<int>::max())));
     }
 
     Roll parse_expr() {
@@ -107,8 +117,7 @@ private:
         }
 
         if (peek() == '-') {
-            get();
-            return Roll::constant(-parse_int());
+            return Roll::constant(parse_signed_int());
         }
 
         const bool has_count = std::isdigit(static_cast<unsigned char>(peek()));
@@ -188,11 +197,16 @@ private:
     }
 
     int parse_signed_int() {
-        if (peek() == '-') {
-            get();
-            return -parse_int();
+        if (!consume('-')) {
+            return parse_int();
         }
-        return parse_int();
+        const unsigned long long limit =
+            static_cast<unsigned long long>(std::numeric_limits<int>::max()) + 1;
+        const unsigned long long magnitude = parse_magnitude(limit);
+        if (magnitude == limit) {
+            return std::numeric_limits<int>::min();
+        }
+        return -static_cast<int>(magnitude);
     }
 
     Roll parse_explode(Roll roll) {

@@ -221,6 +221,9 @@ void test_strings(Parse parse, Save save) {
     round_trip("(2d6)!3>=10", "(2d6)!3>=10");
     round_trip("1d6!>=6", "1d6!>=6");
     round_trip("1d6!1>=6", "1d6!1>=6");
+    round_trip("-2", "-2");
+    round_trip("1d6-2", "1d6-2");
+    round_trip("1d6>=-2", "1d6>=-2");
 
     expect(near(parse("3d6").mean(), 10.5L), "parsed 3d6 mean");
     expect(near(parse("3(1d6>=4)").mean(), 1.5L), "parsed success count mean");
@@ -231,11 +234,27 @@ void test_strings(Parse parse, Save save) {
     expect(parse("1d6!500>=6").odds().size() > 2000, "parsed explicit explode grows past size cap");
     expect(parse("1d1!>=1").odds().size() > 0, "always-explode odds still finish");
 
-    bool threw = false;
-    try {
-        (void)parse("3d6+");
-    } catch (const dice::Error&) {
-        threw = true;
-    }
-    expect(threw, "invalid roll string throws");
+    auto expect_throw = [&](const char* input, const char* message) {
+        bool threw = false;
+        try {
+            (void)parse(input);
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, message);
+    };
+
+    expect_throw("3d6+", "invalid roll string throws");
+    expect_throw("9999999999d6", "overflowing count throws");
+    expect_throw("2147483648d6", "count above INT_MAX throws");
+    expect_throw("d9999999999", "overflowing sides throws");
+    expect_throw("d2147483648", "sides above INT_MAX throws");
+    expect_throw("1d6>=9999999999", "overflowing threshold throws");
+    expect_throw("1d6>=2147483648", "threshold above INT_MAX throws");
+    expect_throw("1d6>=-2147483649", "threshold below INT_MIN throws");
+    expect_throw("2d20kh9999999999", "overflowing keep rank throws");
+    expect_throw("2d20kh2147483648", "keep rank above INT_MAX throws");
+    expect_throw("4d6k2,2147483648", "keep rank list overflow throws");
+    expect_throw("(2d6)!9999999999>=10", "overflowing explode cap throws");
+    expect_throw("(2d6)!2147483648>=10", "explode cap above INT_MAX throws");
 }

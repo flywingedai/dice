@@ -74,6 +74,8 @@ int main(int argc, char** argv) {
 
     expect(run_dice("odds nope", out, err) != 0, "invalid expression fails");
     expect(!err.empty(), "invalid expression writes stderr");
+    expect(run_dice("odds '1d6>=9999999999'", out, err) == 1, "overflowing integer exits 1");
+    expect(!err.empty(), "overflowing integer writes stderr");
     expect(run_dice("mode maybe", out, err) != 0, "invalid mode fails");
 
     fs::remove_all(g_config);
