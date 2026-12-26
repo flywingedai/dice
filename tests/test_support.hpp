@@ -150,10 +150,9 @@ void test_backend(const char* suite_name) {
         expect(dist.find(7) != nullptr && dist.find(12) != nullptr, "one explosion support");
 
         const auto software = Roll::die(6).explode_ge(6).odds();
-        const auto explicit_many = Roll::die(6).explode_ge(6, 500).odds();
-        expect(explicit_many.size() > software.size(),
-               "explicit explode max is kept past the odds-size cap");
-        expect(explicit_many.size() > 2000, "explicit explode can grow past both size caps");
+        expect(software.size() > 0, "unlimited explode still finishes");
+        const auto explicit_few = Roll::die(6).explode_ge(6, 3).odds();
+        expect(explicit_few.size() > 0, "explicit explode max 3 still works");
 
         std::mt19937_64 rng{4};
         const auto outcome = (2 * Roll::die(6)).explode_ge(10, 3).roll(rng);
@@ -195,6 +194,26 @@ void test_backend(const char* suite_name) {
         expect(finite.roll(rng).total == 4, "1d1!3>=1 roll totals 4");
 
         expect(Roll::die(6).explode_ge(6).odds().size() > 0, "stoppable explode still finishes");
+
+        expect(near((2 * Roll::die(6)).mean(), 7.0L), "tabletop 2d6 still works");
+        expect(Roll::die(6).keep_high(4, 3).odds().size() > 0, "tabletop 4d6kh3 still works");
+        expect(near(Roll::die(20).keep_high(2, 1).mean(), 13.825L), "tabletop 2d20kh1 still works");
+        expect(Roll::die(6).explode_ge(6).odds().size() > 0, "tabletop 1d6!>=6 still works");
+
+        expect(throws_error([&] { (void)Roll::die(1001); }), "d(1001) throws");
+        expect(throws_error([&] { (void)Roll::die(100000); }), "d(100000) throws");
+        expect(throws_error([&] { (void)Roll::die(2147483647); }), "d(INT_MAX) throws");
+        expect(throws_error([&] { (void)(101 * Roll::die(6)); }), "101d6 throws");
+        expect(throws_error([&] { (void)Roll::die(6).keep_high(11, 1); }), "keep 11 times throws");
+        expect(throws_error([&] { (void)Roll::die(20).keep_high(10, 1).odds(); }),
+               "10d20kh1 exceeds keep combinations");
+        expect(throws_error([&] { (void)Roll::die(6).explode_ge(6, 21); }), "explode max 21 throws");
+        expect(throws_error([&] { (void)Roll::die(6).explode_ge(6, 500); }),
+               "explode max 500 throws");
+        expect(throws_error([&] { (void)(100 * Roll::die(100)).odds(); }),
+               "100d100 exceeds odds table size");
+        expect(Roll::die(1000).odds().size() == 1000, "d1000 still works");
+        expect((100 * Roll::die(6)).odds().size() == 501, "100d6 still works");
     }
 
     {
@@ -263,9 +282,12 @@ void test_strings(Parse parse, Save save) {
     expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
     expect(parse("(2d6)!3>=10").odds().size() > 0, "parsed explode odds");
     expect(near(parse("1d6!1==6").mean(), 3.5L + 3.5L / 6.0L), "parsed explode once mean");
-    expect(parse("1d6!500>=6").odds().size() > 2000, "parsed explicit explode grows past size cap");
+    expect(parse("1d6!3>=6").odds().size() > 0, "parsed explicit explode still works");
     expect(parse("1d1!3>=1").odds().find(4) != nullptr, "parsed finite always-true explode");
     expect(parse("1d6!>=6").odds().size() > 0, "parsed stoppable explode still finishes");
+    expect(parse("2d6").odds().size() == 11, "parsed tabletop 2d6");
+    expect(parse("4d6kh3").odds().size() > 0, "parsed tabletop 4d6kh3");
+    expect(parse("2d20kh1").odds().size() > 0, "parsed tabletop 2d20kh1");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
@@ -290,6 +312,21 @@ void test_strings(Parse parse, Save save) {
     expect_throw("4d6k2,2147483648", "keep rank list overflow throws");
     expect_throw("(2d6)!9999999999>=10", "overflowing explode cap throws");
     expect_throw("(2d6)!2147483648>=10", "explode cap above INT_MAX throws");
+    expect_throw("d1001", "sides above limit throws");
+    expect_throw("d100000", "huge sides throws");
+    expect_throw("d2147483647", "INT_MAX sides throws");
+    expect_throw("101d6", "pool above limit throws");
+    expect_throw("11d6kh1", "keep times above limit throws");
+    expect_throw("1d6!21>=6", "explode max above limit throws");
+    expect_throw("1d6!500>=6", "explode max 500 throws");
+
+    bool huge_keep_odds = false;
+    try {
+        (void)parse("10d20kh1").odds();
+    } catch (const dice::Error&) {
+        huge_keep_odds = true;
+    }
+    expect(huge_keep_odds, "parsed 10d20kh1 exceeds keep combinations");
 
     bool always_threw = false;
     try {

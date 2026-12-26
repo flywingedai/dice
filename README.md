@@ -58,7 +58,11 @@ dice roll '3d6>=10'
 # total 1
 ```
 
-Explode without a count stops when the odds table reaches the software size cap: 800 entries in `int` mode, 2000 in `float` mode. An explicit count such as `!500` is kept even if the table grows past that cap. Unlimited explode is rejected when every inner outcome matches the condition. An explicit max still works, such as `1d1!3>=1`.
+Explode without a count stops when the odds table reaches the software size cap: 800 entries in `int` mode, 2000 in `float` mode. Unlimited explode is rejected when every inner outcome matches the condition. An explicit max still works, such as `1d1!3>=1`.
+
+## Limits
+
+A die has at most 1000 sides. A pool has at most 100 rolls. Keep uses at most 10 rolls and 10000 intermediate combinations. Explode max is at most 20. Any odds table is limited to 2000 outcomes. Expressions that exceed these limits throw `dice::Error`.
 
 ## Odds output
 

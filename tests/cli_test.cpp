@@ -82,6 +82,20 @@ int main(int argc, char** argv) {
     expect(!err.empty(), "always-true explode roll writes stderr");
     expect(run_dice("odds '1d1!3>=1'", out, err) == 0, "finite always-true explode odds succeeds");
     expect(out.find("\"value\": 4") != std::string::npos, "finite always-true explode totals 4");
+
+    expect(run_dice("odds 2d6", out, err) == 0, "tabletop odds 2d6 succeeds");
+    expect(run_dice("odds 4d6kh3", out, err) == 0, "tabletop odds 4d6kh3 succeeds");
+    expect(run_dice("odds 2d20kh1", out, err) == 0, "tabletop odds 2d20kh1 succeeds");
+    expect(run_dice("odds '1d6!>=6'", out, err) == 0, "tabletop odds 1d6!>=6 succeeds");
+
+    expect(run_dice("odds d2147483647", out, err) == 1, "INT_MAX sides odds exits 1");
+    expect(!err.empty(), "INT_MAX sides writes stderr");
+    expect(run_dice("odds d100000", out, err) == 1, "huge sides odds exits 1");
+    expect(!err.empty(), "huge sides writes stderr");
+    expect(run_dice("odds 11d6kh1", out, err) == 1, "keep times above limit exits 1");
+    expect(!err.empty(), "keep times above limit writes stderr");
+    expect(run_dice("odds '1d6!500>=6'", out, err) == 1, "explode max 500 exits 1");
+    expect(!err.empty(), "explode max 500 writes stderr");
     expect(run_dice("mode maybe", out, err) != 0, "invalid mode fails");
 
     fs::remove_all(g_config);
