@@ -6,6 +6,7 @@
 #include "odds/error.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <initializer_list>
 #include <limits>
@@ -197,6 +198,47 @@ public:
             weighted += static_cast<long double>(entry.data) * weight_to_long_double(entry.weight);
         }
         return weighted / total;
+    }
+
+    /// Smallest total whose cumulative mass is at least 50%.
+    int median() const {
+        const Odds dist = odds();
+        const long double total = weight_to_long_double(dist.total());
+        if (total == 0.0L) {
+            throw Error("median of an empty roll");
+        }
+        auto entries = dist.entries();
+        std::sort(entries.begin(), entries.end(),
+                  [](const auto& left, const auto& right) { return left.data < right.data; });
+        long double cumulative = 0.0L;
+        const long double half = total / 2.0L;
+        for (const auto& entry : entries) {
+            cumulative += weight_to_long_double(entry.weight);
+            if (cumulative >= half) {
+                return entry.data;
+            }
+        }
+        return entries.back().data;
+    }
+
+    /// Population standard deviation of the total.
+    long double stddev() const {
+        const Odds dist = odds();
+        const long double total = weight_to_long_double(dist.total());
+        if (total == 0.0L) {
+            throw Error("stddev of an empty roll");
+        }
+        long double weighted = 0.0L;
+        for (const auto& entry : dist.entries()) {
+            weighted += static_cast<long double>(entry.data) * weight_to_long_double(entry.weight);
+        }
+        const long double mu = weighted / total;
+        long double sq = 0.0L;
+        for (const auto& entry : dist.entries()) {
+            const long double delta = static_cast<long double>(entry.data) - mu;
+            sq += delta * delta * weight_to_long_double(entry.weight);
+        }
+        return std::sqrt(sq / total);
     }
 
     double at_least(int threshold) const {

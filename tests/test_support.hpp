@@ -53,6 +53,8 @@ void test_backend(const char* suite_name) {
         }
         expect(unit, "d6 faces are equally likely");
         expect(near(die.mean(), 3.5L), "d6 mean is 3.5");
+        expect(die.median() == 3, "d6 median is the first total at 50%");
+        expect(near(die.stddev(), std::sqrt(35.0L / 12.0L)), "d6 population stddev");
         expect(near(die.at_least(3), 4.0L / 6.0L), "d6 at_least(3)");
         expect(near(die.at_most(2), 2.0L / 6.0L), "d6 at_most(2)");
         expect(near(die.range(3, 5), 3.0L / 6.0L), "d6 range(3,5)");
@@ -65,6 +67,7 @@ void test_backend(const char* suite_name) {
         expect(mass_of(dist, 6) == mass_of(dist, 1) + mass_of(dist, 1),
                "weighted die uses integer mass");
         expect(near(die.mean(), 13.0L / 3.0L), "weighted die mean");
+        expect(die.median() == 6, "weighted die median follows cumulative mass");
         expect(near(die.at_least(6), 2.0L / 3.0L), "weighted die at_least(6)");
         expect(near((3 * die).mean(), 13.0L), "3 weighted dice mean");
         expect(near(die.multiply(2).mean(), 26.0L / 3.0L), "weighted die multiply mean");
@@ -102,6 +105,8 @@ void test_backend(const char* suite_name) {
         expect(same, "2*d(6) matches d(6)+d(6)");
         expect(mass_of(a, 2) == mass_of(a, 12), "2d6 endpoints match");
         expect(near(two.mean(), 7.0L), "2d6 mean is 7");
+        expect(two.median() == 7, "2d6 median is 7");
+        expect(near(two.stddev(), std::sqrt(35.0L / 6.0L)), "2d6 population stddev");
         expect(near((2 * Roll::die(6)).mean(), 7.0L), "2*d(6) remains repetition");
     }
 
@@ -145,6 +150,10 @@ void test_backend(const char* suite_name) {
         const auto dist = hit.odds();
         expect(dist.size() == 2, "condition support is 0/1");
         expect(near(hit.mean(), 4.0L / 6.0L), "d6>=3 mean");
+        expect(hit.median() == 1, "d6>=3 median is 1");
+        expect(Roll::die(2).median() == 1, "d2 median is 1 when P(1) is 50%");
+        expect(Roll::constant(4).median() == 4, "constant median is the value");
+        expect(near(Roll::constant(4).stddev(), 0.0L), "constant stddev is 0");
         expect(near(hit.at_least(1), 4.0L / 6.0L), "conditioned at_least(1)");
         expect((hit + 0).odds().find(2) == nullptr, "condition stays 0/1");
     }
@@ -239,6 +248,8 @@ void test_backend(const char* suite_name) {
         expect(throws_error([&] { (void)always.odds(); }), "always-true explode odds throws");
         expect(throws_error([&] { (void)always.sample(); }), "always-true explode sample throws");
         expect(throws_error([&] { (void)always.mean(); }), "always-true explode mean throws");
+        expect(throws_error([&] { (void)always.median(); }), "always-true explode median throws");
+        expect(throws_error([&] { (void)always.stddev(); }), "always-true explode stddev throws");
         expect(throws_error([&] { (void)always.at_least(1); }),
                "always-true explode at_least throws");
         expect(throws_error([&] { (void)always.at_most(1); }),
