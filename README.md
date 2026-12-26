@@ -6,7 +6,7 @@ Requires GCC or Clang on Linux and C++20.
 
 ## Build and test
 
-Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.0. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`.
+Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.0. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`. If `odds` is installed outside a default prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/odds/prefix`.
 
 ```bash
 cmake -S . -B build
@@ -19,7 +19,7 @@ ctest --test-dir build --output-on-failure
 
 ## Install
 
-Install [`odds`](https://github.com/flywingedai/odds) 0.1.0 before installing dice. Installed dice headers include `odds`, and `find_package(dice)` looks for `odds`.
+Install [`odds`](https://github.com/flywingedai/odds) 0.1.0 before installing dice. Installed dice headers include `odds`, and `find_package(dice)` looks for `odds`. If `odds` is installed outside a default prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/odds/prefix`.
 
 ```bash
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
