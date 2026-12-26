@@ -107,6 +107,15 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '2d6*3+1'", out, err) == 0, "odds 2d6*3+1 succeeds");
     expect(out.find("\"expression\": \"2d6*3+1\"") != std::string::npos, "odds json reports 2d6*3+1");
     expect(out.find("\"value\": 7, \"weight\": 1") != std::string::npos, "2d6*3+1 includes 7");
+    expect(run_dice("odds '2d6*3>=20'", out, err) == 0, "odds 2d6*3>=20 succeeds");
+    expect(out.find("\"expression\": \"(2d6*3)>=20\"") != std::string::npos,
+           "odds json reports multiplied condition");
+    expect(out.find("\"value\": 0, \"weight\": 15") != std::string::npos,
+           "2d6*3>=20 counts scaled misses");
+    expect(out.find("\"value\": 1, \"weight\": 21") != std::string::npos,
+           "2d6*3>=20 counts scaled hits");
+    expect(run_dice("odds '3d6>=10'", out, err) == 0, "odds 3d6>=10 still succeeds");
+    expect(out.find("\"value\": 0,") != std::string::npos, "3d6>=10 still conditions the sum");
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");

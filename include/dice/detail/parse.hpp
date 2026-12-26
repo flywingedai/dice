@@ -107,10 +107,15 @@ private:
 
     Roll parse_product() {
         Roll left = parse_term();
+        bool scaled = false;
         while (consume('*')) {
             left = left.multiply(parse_signed_int());
+            scaled = true;
         }
-        return left;
+        if (!scaled) {
+            return left;
+        }
+        return parse_explode(parse_condition(left));
     }
 
     Roll parse_term() {

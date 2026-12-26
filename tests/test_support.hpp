@@ -327,16 +327,26 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6*3+1", "2d6*3+1");
     round_trip("2d6*3-1", "2d6*3-1");
     round_trip("(2d6*3)>=10", "(2d6*3)>=10");
+    round_trip("2d6*3>=20", "(2d6*3)>=20");
+    round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip("2d6*-3", "2d6*-3");
+    round_trip("2d20kh1>=15", "2d20kh1>=15");
 
     expect(near(parse("3d6").mean(), 10.5L), "parsed 3d6 mean");
     expect(near(parse("2d6*3").mean(), 21.0L), "parsed 2d6*3 mean");
     expect(near(parse("(1d6+1d8)*2").mean(), 16.0L), "parsed grouped multiply mean");
     expect(near(parse("2d6*3+1").mean(), 22.0L), "parsed 2d6*3+1 mean");
     expect(parse("2d6*3").odds().find(7) == nullptr, "parsed 2d6*3 uses scaled totals");
+    expect(near(parse("2d6*3>=20").mean(), parse("2d6*3").at_least(20)),
+           "parsed 2d6*3>=20 checks the scaled total");
+    expect(near(parse("(2d6*3)>=20").mean(), parse("2d6*3>=20").mean()),
+           "parenthesized multiplied condition matches");
+    expect(parse("2d6*3!>=20").odds().size() > 0, "parsed explode after multiply");
     expect(near(parse("3(1d6>=4)").mean(), 1.5L), "parsed success count mean");
     expect(near(parse("3d6>=10").mean(), parse("3d6").at_least(10)), "sum then condition");
     expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
+    expect(near(parse("2d20kh1>=15").mean(), parse("2d20kh1").at_least(15)),
+           "keep then condition");
     expect(parse("(2d6)!3>=10").odds().size() > 0, "parsed explode odds");
     expect(near(parse("1d6!1==6").mean(), 3.5L + 3.5L / 6.0L), "parsed explode once mean");
     expect(parse("1d6!3>=6").odds().size() > 0, "parsed explicit explode still works");
