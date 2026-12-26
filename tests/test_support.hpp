@@ -1,0 +1,241 @@
+#pragma once
+
+#include "dice/error.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <random>
+#include <string>
+
+inline int g_failures = 0;
+
+inline void expect(bool cond, const char* message) {
+    if (!cond) {
+        std::cerr << "FAIL: " << message << '\n';
+        ++g_failures;
+    }
+}
+
+inline bool near(long double left, long double right, long double eps = 1e-12L) {
+    return std::fabs(left - right) <= eps;
+}
+
+inline int finish_tests(const char* suite) {
+    if (g_failures != 0) {
+        std::cerr << g_failures << " checks failed in " << suite << '\n';
+        return 1;
+    }
+    std::cout << suite << " passed\n";
+    return 0;
+}
+
+template <class Roll>
+void test_backend(const char* suite_name) {
+    using odds_type = typename Roll::odds_type;
+
+    auto mass_of = [](const odds_type& dist, int value) {
+        const auto* entry = dist.find(value);
+        return entry == nullptr ? typename odds_type::Entry{}.weight : entry->weight;
+    };
+
+    {
+        const Roll die = Roll::die(6);
+        const auto dist = die.odds();
+        expect(dist.size() == 6, "d6 has 6 faces");
+        bool unit = true;
+        for (int face = 1; face <= 6; ++face) {
+            const auto* entry = dist.find(face);
+            unit = unit && entry != nullptr && entry->weight == mass_of(dist, 1);
+        }
+        expect(unit, "d6 faces are equally likely");
+        expect(near(die.mean(), 3.5L), "d6 mean is 3.5");
+        expect(near(die.at_least(3), 4.0L / 6.0L), "d6 at_least(3)");
+        expect(near(die.at_most(2), 2.0L / 6.0L), "d6 at_most(2)");
+        expect(near(die.range(3, 5), 3.0L / 6.0L), "d6 range(3,5)");
+    }
+
+    {
+        const Roll two = Roll::die(6) + Roll::die(6);
+        const Roll repeated = 2 * Roll::die(6);
+        const auto a = two.odds();
+        const auto b = repeated.odds();
+        expect(a.size() == 11 && b.size() == 11, "2d6 support is 2..12");
+        bool same = true;
+        for (int total = 2; total <= 12; ++total) {
+            same = same && mass_of(a, total) == mass_of(b, total);
+        }
+        expect(same, "2*d(6) matches d(6)+d(6)");
+        expect(mass_of(a, 2) == mass_of(a, 12), "2d6 endpoints match");
+        expect(near(two.mean(), 7.0L), "2d6 mean is 7");
+    }
+
+    {
+        const Roll mixed = Roll::die(6) + Roll::die(8) + 2;
+        expect(near(mixed.mean(), 3.5L + 4.5L + 2.0L), "mixed pool mean");
+        const auto dist = mixed.odds();
+        expect(dist.find(4) != nullptr && dist.find(16) != nullptr, "1d6+1d8+2 support");
+        expect(dist.find(3) == nullptr && dist.find(17) == nullptr, "1d6+1d8+2 bounds");
+    }
+
+    {
+        const Roll hit = Roll::die(6) >= 3;
+        const auto dist = hit.odds();
+        expect(dist.size() == 2, "condition support is 0/1");
+        expect(near(hit.mean(), 4.0L / 6.0L), "d6>=3 mean");
+        expect(near(hit.at_least(1), 4.0L / 6.0L), "conditioned at_least(1)");
+        expect((hit + 0).odds().find(2) == nullptr, "condition stays 0/1");
+    }
+
+    {
+        const Roll count = (Roll::die(6) >= 4) + (Roll::die(8) >= 4) + (Roll::die(10) >= 4);
+        expect(near(count.mean(), 3.0L / 6.0L + 5.0L / 8.0L + 7.0L / 10.0L),
+               "success count mean");
+        const auto dist = count.odds();
+        expect(dist.find(0) != nullptr && dist.find(3) != nullptr, "success count support");
+        expect(dist.find(4) == nullptr, "success count max is 3");
+    }
+
+    {
+        std::mt19937_64 rng{1};
+        const Roll pool = 2 * Roll::die(6) + 2;
+        const auto outcome = pool.roll(rng);
+        expect(outcome.dice.size() == 2, "2d6+2 records two faces");
+        expect(outcome.dice[0] >= 1 && outcome.dice[0] <= 6, "first face in range");
+        expect(outcome.dice[1] >= 1 && outcome.dice[1] <= 6, "second face in range");
+        expect(outcome.total == outcome.dice[0] + outcome.dice[1] + 2, "2d6+2 total");
+
+        std::mt19937_64 sample_rng{1};
+        const int first = pool.sample(sample_rng);
+        std::mt19937_64 sample_rng_again{1};
+        const int second = pool.sample(sample_rng_again);
+        expect(first == second, "seeded sample is reproducible");
+        expect(first >= 4 && first <= 14, "2d6+2 sample in range");
+    }
+
+    {
+        std::mt19937_64 rng{2};
+        const Roll hit = Roll::die(6) >= 3;
+        const auto outcome = hit.roll(rng);
+        expect(outcome.dice.size() == 1, "conditioned roll keeps the face");
+        expect(outcome.total == 0 || outcome.total == 1, "conditioned total is 0/1");
+        expect(outcome.total == (outcome.dice[0] >= 3 ? 1 : 0), "conditioned total matches face");
+    }
+
+    {
+        const Roll adv = Roll::die(2).keep_high(2, 1);
+        const Roll dis = Roll::die(2).keep_low(2, 1);
+        expect(near(adv.mean(), 1.75L), "d2 keep high mean");
+        expect(near(dis.mean(), 1.25L), "d2 keep low mean");
+        expect(near(adv.at_least(2), 0.75L), "d2 keep high P(2)");
+        expect(near(dis.at_most(1), 0.75L), "d2 keep low P(1)");
+        expect(near(Roll::die(20).keep_high(2, 1).mean(), 13.825L), "2d20kh1 mean");
+        expect(near((Roll::die(20) + 5).keep_high(2, 1).mean(), 18.825L),
+               "keep applies to the whole roll");
+        expect(near(Roll::die(6).keep(4, {2, 3}).mean() > 0.0, true), "keep ranks 2 and 3");
+
+        std::mt19937_64 rng{3};
+        const auto outcome = Roll::die(20).keep_high(2, 1).roll(rng);
+        expect(outcome.dice.size() == 2, "keep records both faces");
+        expect(outcome.children.size() == 2, "keep keeps both child rolls");
+        expect(outcome.total == std::max(outcome.children[0].total, outcome.children[1].total),
+               "keep high keeps the higher total");
+    }
+
+    {
+        const Roll once = Roll::die(6).explode_eq(6, 1);
+        expect(near(once.mean(), 3.5L + 3.5L / 6.0L), "d6 explode once on 6");
+        const auto dist = once.odds();
+        expect(dist.find(6) == nullptr, "exploded 6 is replaced by 6 plus another roll");
+        expect(dist.find(7) != nullptr && dist.find(12) != nullptr, "one explosion support");
+
+        const auto software = Roll::die(6).explode_ge(6).odds();
+        const auto explicit_many = Roll::die(6).explode_ge(6, 500).odds();
+        expect(explicit_many.size() > software.size(),
+               "explicit explode max is kept past the odds-size cap");
+        expect(explicit_many.size() > 2000, "explicit explode can grow past both size caps");
+
+        std::mt19937_64 rng{4};
+        const auto outcome = (2 * Roll::die(6)).explode_ge(10, 3).roll(rng);
+        expect(!outcome.dice.empty(), "explode records faces");
+        int sum = 0;
+        for (int face : outcome.dice) {
+            sum += face;
+        }
+        expect(outcome.total == sum, "explode total sums every rolled face");
+    }
+
+    {
+        bool threw = false;
+        try {
+            (void)Roll::die(0);
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "d(0) throws");
+
+        threw = false;
+        try {
+            (void)(0 * Roll::die(6));
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "0*d(6) throws");
+
+        threw = false;
+        try {
+            (void)Roll::die(6).range(5, 3);
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "reversed range throws");
+    }
+
+    (void)suite_name;
+}
+
+template <class Parse, class Save>
+void test_strings(Parse parse, Save save) {
+    auto round_trip = [&](const char* input, const char* canonical) {
+        const auto roll = parse(input);
+        expect(save(roll) == canonical, canonical);
+        expect(save(parse(save(roll))) == canonical, "save/load is stable");
+    };
+
+    round_trip("d6", "1d6");
+    round_trip("1d6", "1d6");
+    round_trip("3d6", "3d6");
+    round_trip(" 3d6 + 2 ", "3d6+2");
+    round_trip("1d6+1d8+2", "1d6+1d8+2");
+    round_trip("2d20kh1", "2d20kh1");
+    round_trip("2d20kl1", "2d20kl1");
+    round_trip("4d6k2,3", "4d6k2,3");
+    round_trip("3(1d6>=4)", "3(1d6>=4)");
+    round_trip("1d6>=4", "1d6>=4");
+    round_trip("3d6>=10", "3d6>=10");
+    round_trip("1d6==6", "1d6==6");
+    round_trip("1d6!=1", "1d6!=1");
+    round_trip("1d6>3", "1d6>3");
+    round_trip("1d6<3", "1d6<3");
+    round_trip("(2d6)!>=10", "(2d6)!>=10");
+    round_trip("(2d6)!3>=10", "(2d6)!3>=10");
+    round_trip("1d6!>=6", "1d6!>=6");
+    round_trip("1d6!1>=6", "1d6!1>=6");
+
+    expect(near(parse("3d6").mean(), 10.5L), "parsed 3d6 mean");
+    expect(near(parse("3(1d6>=4)").mean(), 1.5L), "parsed success count mean");
+    expect(near(parse("3d6>=10").mean(), parse("3d6").at_least(10)), "sum then condition");
+    expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
+    expect(parse("(2d6)!3>=10").odds().size() > 0, "parsed explode odds");
+    expect(near(parse("1d6!1==6").mean(), 3.5L + 3.5L / 6.0L), "parsed explode once mean");
+    expect(parse("1d6!500>=6").odds().size() > 2000, "parsed explicit explode grows past size cap");
+    expect(parse("1d1!>=1").odds().size() > 0, "always-explode odds still finish");
+
+    bool threw = false;
+    try {
+        (void)parse("3d6+");
+    } catch (const dice::Error&) {
+        threw = true;
+    }
+    expect(threw, "invalid roll string throws");
+}

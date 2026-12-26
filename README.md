@@ -1,19 +1,88 @@
 # dice
 
-## Design
+CLI for rolling dice and printing outcome odds.
 
-### Definition
+## Build
 
-### Roll
+Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.0. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`.
 
-### Aggregation
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/dice roll 2d6
+```
 
 ## Usage
 
-### Creating a Roll
+```bash
+dice roll 2d6
+dice odds 2d6
+dice mode int
+dice mode float
+```
 
-### Merging Rolls
+`dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`.
 
-### Rolling
+Quote expressions that contain `>`, `<`, or `!`:
 
-### Analyzing
+```bash
+dice odds '2d6>10'
+dice roll '(2d6)!>=10'
+```
+
+## Notation
+
+Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. `d(n)` uses faces `1..n`.
+
+| Expression | Meaning |
+| --- | --- |
+| `2d6+2` | Sum independent rolls and constants |
+| `2d6-1` | Subtract a constant |
+| `1d6+1d8+2` | Mixed pool |
+| `3d6>=10` | Check the sum; result is `0` or `1` |
+| `1d6==6` | Also `<=`, `>`, `<`, `!=` |
+| `3(1d6>=4)` | Count successes |
+| `2d20kh1` | Keep the highest of two d20s |
+| `2d20kl1` | Keep the lowest |
+| `3d20k2` | Keep the second-highest |
+| `4d6k2,3` | Keep those ranks |
+| `(2d6)!>=10` | Reroll and add while the latest `2d6` is at least 10 |
+| `(2d6)!3>=10` | Explode at most 3 times |
+
+A condition still prints the faces that were rolled. The total is `0` or `1`.
+
+```bash
+dice roll '3d6>=10'
+# dice 6 6 4
+# total 1
+```
+
+Explode without a count stops when the odds table reaches the software size cap: 800 entries in `int` mode, 2000 in `float` mode. An explicit count such as `!500` is kept even if the table grows past that cap.
+
+## Odds output
+
+`int` mode:
+
+```json
+{"value": 7, "weight": "6"}
+```
+
+`float` mode:
+
+```json
+{"value": 7, "percent": 16.67}
+```
+
+## Library
+
+The same engine is a header-only C++20 library.
+
+```cpp
+#include <dice/bigint.hpp>
+
+auto attack = 2 * dice::bigint::d(6) + 2;
+auto hit = dice::bigint::parse("2d20kh1");
+```
+
+`#include <dice/long_double.hpp>` selects the float backend. `#include <dice/dice.hpp>` includes both.

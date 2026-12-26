@@ -1,0 +1,285 @@
+#pragma once
+
+#include "dice/detail/roll.hpp"
+#include "dice/error.hpp"
+
+#include <cctype>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace dice::detail {
+
+inline std::string strip_space(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (unsigned char ch : text) {
+        if (!std::isspace(ch)) {
+            out.push_back(static_cast<char>(ch));
+        }
+    }
+    return out;
+}
+
+template <class Roll>
+class Parser {
+public:
+    explicit Parser(std::string text) : text_(std::move(text)) {}
+
+    Roll parse() {
+        if (text_.empty()) {
+            throw Error("empty roll string");
+        }
+        Roll roll = parse_expr();
+        if (pos_ != text_.size()) {
+            throw Error("unexpected input in roll string");
+        }
+        return roll;
+    }
+
+private:
+    std::string text_;
+    std::size_t pos_ = 0;
+
+    bool done() const { return pos_ >= text_.size(); }
+
+    char peek() const { return done() ? '\0' : text_[pos_]; }
+
+    char get() {
+        if (done()) {
+            throw Error("unexpected end of roll string");
+        }
+        return text_[pos_++];
+    }
+
+    bool consume(char ch) {
+        if (peek() == ch) {
+            ++pos_;
+            return true;
+        }
+        return false;
+    }
+
+    bool starts_with(std::string_view token) const {
+        return text_.compare(pos_, token.size(), token) == 0;
+    }
+
+    int parse_int() {
+        if (!std::isdigit(static_cast<unsigned char>(peek()))) {
+            throw Error("expected integer in roll string");
+        }
+        int value = 0;
+        while (std::isdigit(static_cast<unsigned char>(peek()))) {
+            value = value * 10 + (get() - '0');
+        }
+        return value;
+    }
+
+    Roll parse_expr() {
+        Roll left = parse_term();
+        while (peek() == '+' || peek() == '-') {
+            const char op = get();
+            if (op == '+') {
+                left = left + parse_term();
+                continue;
+            }
+            if (!std::isdigit(static_cast<unsigned char>(peek()))) {
+                throw Error("only constant subtraction is supported");
+            }
+            const int value = parse_int();
+            if (peek() == 'd' || peek() == '(') {
+                throw Error("only constant subtraction is supported");
+            }
+            left = left - value;
+        }
+        return left;
+    }
+
+    Roll parse_term() {
+        if (peek() == '(') {
+            get();
+            Roll inner = parse_expr();
+            if (!consume(')')) {
+                throw Error("missing ')' in roll string");
+            }
+            inner = parse_condition(inner);
+            return parse_explode(parse_keep(inner, 1));
+        }
+
+        if (peek() == '-') {
+            get();
+            return Roll::constant(-parse_int());
+        }
+
+        const bool has_count = std::isdigit(static_cast<unsigned char>(peek()));
+        const int count = has_count ? parse_int() : 1;
+
+        if (peek() == '(') {
+            if (!has_count) {
+                throw Error("expected roll string");
+            }
+            get();
+            Roll inner = parse_expr();
+            if (!consume(')')) {
+                throw Error("missing ')' in roll string");
+            }
+            Roll rolled = has_keep() ? parse_keep(inner, count) : count * inner;
+            return parse_explode(parse_condition(rolled));
+        }
+
+        if (consume('d')) {
+            const int sides = parse_int();
+            Roll die = Roll::die(sides);
+            Roll rolled = has_keep() ? parse_keep(die, count) : count * die;
+            return parse_explode(parse_condition(rolled));
+        }
+
+        if (!has_count) {
+            throw Error("expected roll string");
+        }
+        Roll constant = Roll::constant(count);
+        return parse_explode(parse_condition(constant));
+    }
+
+    bool has_keep() const {
+        return starts_with("kh") || starts_with("kl") || peek() == 'k';
+    }
+
+    Roll parse_condition(Roll roll) {
+        Cond cond;
+        if (starts_with(">=")) {
+            pos_ += 2;
+            cond = Cond::ge;
+        } else if (starts_with("<=")) {
+            pos_ += 2;
+            cond = Cond::le;
+        } else if (starts_with("==")) {
+            pos_ += 2;
+            cond = Cond::eq;
+        } else if (starts_with("!=")) {
+            pos_ += 2;
+            cond = Cond::ne;
+        } else if (peek() == '>') {
+            get();
+            cond = Cond::gt;
+        } else if (peek() == '<') {
+            get();
+            cond = Cond::lt;
+        } else {
+            return roll;
+        }
+        const int threshold = parse_signed_int();
+        if (cond == Cond::ge) {
+            return roll >= threshold;
+        }
+        if (cond == Cond::le) {
+            return roll <= threshold;
+        }
+        if (cond == Cond::gt) {
+            return roll > threshold;
+        }
+        if (cond == Cond::lt) {
+            return roll < threshold;
+        }
+        if (cond == Cond::eq) {
+            return roll == threshold;
+        }
+        return roll != threshold;
+    }
+
+    int parse_signed_int() {
+        if (peek() == '-') {
+            get();
+            return -parse_int();
+        }
+        return parse_int();
+    }
+
+    Roll parse_explode(Roll roll) {
+        if (peek() != '!' || starts_with("!=")) {
+            return roll;
+        }
+        get();
+        int max_explosions = -1;
+        if (std::isdigit(static_cast<unsigned char>(peek()))) {
+            max_explosions = parse_int();
+        }
+        Cond cond;
+        if (starts_with(">=")) {
+            pos_ += 2;
+            cond = Cond::ge;
+        } else if (starts_with("<=")) {
+            pos_ += 2;
+            cond = Cond::le;
+        } else if (starts_with("==")) {
+            pos_ += 2;
+            cond = Cond::eq;
+        } else if (starts_with("!=")) {
+            pos_ += 2;
+            cond = Cond::ne;
+        } else if (peek() == '>') {
+            get();
+            cond = Cond::gt;
+        } else if (peek() == '<') {
+            get();
+            cond = Cond::lt;
+        } else {
+            throw Error("explode requires a comparison");
+        }
+        const int threshold = parse_signed_int();
+        if (cond == Cond::ge) {
+            return roll.explode_ge(threshold, max_explosions);
+        }
+        if (cond == Cond::le) {
+            return roll.explode_le(threshold, max_explosions);
+        }
+        if (cond == Cond::gt) {
+            return roll.explode_gt(threshold, max_explosions);
+        }
+        if (cond == Cond::lt) {
+            return roll.explode_lt(threshold, max_explosions);
+        }
+        if (cond == Cond::eq) {
+            return roll.explode_eq(threshold, max_explosions);
+        }
+        return roll.explode_ne(threshold, max_explosions);
+    }
+
+    Roll parse_keep(Roll roll, int times) {
+        if (!has_keep()) {
+            return times == 1 ? roll : times * roll;
+        }
+        bool high = true;
+        std::vector<int> ranks;
+        if (starts_with("kh") || starts_with("kl")) {
+            high = peek() == 'k' && text_[pos_ + 1] == 'h';
+            pos_ += 2;
+            if (std::isdigit(static_cast<unsigned char>(peek())) &&
+                (pos_ + 1 >= text_.size() || text_[pos_ + 1] != ',')) {
+                ranks = consecutive_ranks(parse_int());
+            } else {
+                ranks = parse_rank_list();
+            }
+        } else if (consume('k')) {
+            high = true;
+            ranks = parse_rank_list();
+        }
+        return roll.keep(times, ranks, high);
+    }
+
+    std::vector<int> parse_rank_list() {
+        std::vector<int> ranks;
+        ranks.push_back(parse_int());
+        while (consume(',')) {
+            ranks.push_back(parse_int());
+        }
+        return ranks;
+    }
+};
+
+template <class Roll>
+Roll parse_roll(std::string_view text) {
+    return Parser<Roll>(strip_space(text)).parse();
+}
+
+}  // namespace dice::detail

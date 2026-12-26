@@ -1,1 +1,27 @@
-*_test.go
+# Build trees and CMake leftovers
+build/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+CTestTestfile.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+Testing/
+install_manifest.txt
+compile_commands.json
+
+# Tooling and editor state
+.cache/
+.vscode/
+.idea/
+.cursor/
+*.swp
+*~
+
+# Compiler output
+*.o
+*.a
+*.so
+a.out

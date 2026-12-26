@@ -1,0 +1,81 @@
+#include "test_support.hpp"
+
+#include <sys/wait.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+namespace fs = std::filesystem;
+
+std::string g_dice;
+fs::path g_config;
+
+std::string read_file(const fs::path& path) {
+    std::ifstream in(path);
+    std::ostringstream out;
+    out << in.rdbuf();
+    return out.str();
+}
+
+int run_dice(const std::string& args, std::string& out, std::string& err) {
+    const fs::path out_path = g_config / "stdout.txt";
+    const fs::path err_path = g_config / "stderr.txt";
+    const std::string command = "XDG_CONFIG_HOME=\"" + g_config.string() + "\" \"" + g_dice + "\" " +
+                                args + " >\"" + out_path.string() + "\" 2>\"" + err_path.string() +
+                                "\"";
+    const int status = std::system(command.c_str());
+    out = read_file(out_path);
+    err = read_file(err_path);
+    if (status == -1) {
+        return -1;
+    }
+    return WEXITSTATUS(status);
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        std::cerr << "usage: dice_cli_test <dice-binary>\n";
+        return 1;
+    }
+    g_dice = argv[1];
+    g_config = fs::temp_directory_path() / "dice-cli-test";
+    fs::remove_all(g_config);
+    fs::create_directories(g_config);
+
+    std::string out;
+    std::string err;
+
+    expect(run_dice("mode", out, err) == 0 && out == "int\n", "default mode is int");
+    expect(run_dice("mode float", out, err) == 0 && out == "float\n", "set float mode");
+    expect(run_dice("mode", out, err) == 0 && out == "float\n", "float mode persists");
+    expect(run_dice("mode int", out, err) == 0 && out == "int\n", "set int mode");
+
+    expect(run_dice("roll 2d6", out, err) == 0, "roll 2d6 succeeds");
+    expect(out.rfind("dice ", 0) == 0, "roll prints dice line");
+    expect(out.find("\ntotal ") != std::string::npos, "roll prints total line");
+
+    expect(run_dice("odds 2d6", out, err) == 0, "odds 2d6 succeeds");
+    expect(out.find("\"mode\": \"int\"") != std::string::npos, "odds json reports int mode");
+    expect(out.find("\"expression\": \"2d6\"") != std::string::npos, "odds json reports expression");
+    expect(out.find("\"value\": 2, \"weight\": \"1\"") != std::string::npos, "2d6 int weight for 2");
+    expect(out.find("\"value\": 7, \"weight\": \"6\"") != std::string::npos, "2d6 int weight for 7");
+    expect(out.find("\"total\": \"36\"") != std::string::npos, "2d6 int total mass");
+
+    expect(run_dice("mode float", out, err) == 0, "switch to float for odds");
+    expect(run_dice("odds 1d6", out, err) == 0, "float odds 1d6 succeeds");
+    expect(out.find("\"mode\": \"float\"") != std::string::npos, "odds json reports float mode");
+    expect(out.find("\"total\": 100") != std::string::npos, "float odds total is 100");
+    expect(out.find("\"value\": 1, \"percent\": 16.67") != std::string::npos,
+           "1d6 float percent uses 4 significant figures");
+    expect(out.find("\"weight\"") == std::string::npos, "float odds omit raw weights");
+
+    expect(run_dice("odds nope", out, err) != 0, "invalid expression fails");
+    expect(!err.empty(), "invalid expression writes stderr");
+    expect(run_dice("mode maybe", out, err) != 0, "invalid mode fails");
+
+    fs::remove_all(g_config);
+    return finish_tests("dice_cli_test");
+}

@@ -1,0 +1,38 @@
+#pragma once
+
+#include "dice/detail/hooks.hpp"
+#include "dice/detail/parse.hpp"
+#include "dice/detail/roll.hpp"
+#include "dice/error.hpp"
+#include "dice/outcome.hpp"
+#include "dice/version.hpp"
+#include "odds/odds.hpp"
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+
+namespace dice::bigint {
+
+/// Stop growing an odds object once it has this many entries.
+inline constexpr std::size_t max_odds_size = 800;
+
+/// Exact integer-mass distribution over roll totals.
+using Odds = odds::OddsBigInt<int, int, detail::IntHash, odds::IdentityCopy, odds::NoHook,
+                              odds::NoHook, detail::SumConvolve>;
+
+using Roll = detail::BasicRoll<Odds, max_odds_size>;
+
+/// n-sided die with faces `1..n`.
+inline Roll d(int sides) { return Roll::die(sides); }
+
+/// Constant roll with a single outcome.
+inline Roll constant(int value) { return Roll::constant(value); }
+
+/// Parse a roll string. Whitespace is ignored.
+inline Roll parse(std::string_view text) { return detail::parse_roll<Roll>(text); }
+
+/// Canonical string for `roll`.
+inline std::string save(const Roll& roll) { return roll.str(); }
+
+}  // namespace dice::bigint

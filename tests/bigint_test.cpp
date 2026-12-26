@@ -1,0 +1,8 @@
+#include "dice/bigint.hpp"
+#include "test_support.hpp"
+
+int main() {
+    test_backend<dice::bigint::Roll>("dice_bigint_test");
+    test_strings(dice::bigint::parse, dice::bigint::save);
+    return finish_tests("dice_bigint_test");
+}
