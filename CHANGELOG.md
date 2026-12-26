@@ -6,6 +6,7 @@ Internal release for use before a public 1.0.0.
 
 ### Fixed
 
+- `dice analyze` keeps the 1σ band when extra `sd` arguments are given (#21).
 - Integers that do not fit in `int` are rejected in roll strings (#1).
 - Unlimited explode whose condition is always true throws `dice::Error` (#2).
 - Huge dice, keep, explode, and oversized odds tables throw `dice::Error` (#3).
