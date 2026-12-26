@@ -2,7 +2,7 @@
 
 CLI for rolling dice and printing outcome odds.
 
-## Build
+## Build and test
 
 Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.0. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`.
 
@@ -13,6 +13,41 @@ ctest --test-dir build --output-on-failure
 ./build/dice roll 2d6
 ```
 
+`make test` runs the same configure, build, and CTest steps. Tests and the CLI build by default when this repository is the top-level project. Pass `-DDICE_BUILD_TESTS=OFF` or `-DDICE_BUILD_CLI=OFF` to skip them.
+
+## Install
+
+```bash
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build
+cmake --install build
+```
+
+`make install` installs into the default prefix.
+
+## Consume
+
+Add this repository as a subdirectory. Tests and the CLI stay off unless requested:
+
+```cmake
+add_subdirectory(path/to/dice)
+target_link_libraries(my_app PRIVATE dice::dice)
+```
+
+Or use an installed package:
+
+```cmake
+find_package(dice 0.1.0 REQUIRED)
+target_link_libraries(my_app PRIVATE dice::dice)
+```
+
+Include the umbrella header or a single backend. The public `include/` tree is self-contained, including `dice/version.hpp` (`DICE_VERSION` is `"0.1.0"`):
+
+```cpp
+#include <dice/dice.hpp>
+#include <dice/bigint.hpp>
+```
+
 ## Usage
 
 ```bash
@@ -20,20 +55,22 @@ dice roll 2d6
 dice odds 2d6
 dice mode int
 dice mode float
+dice --help
 ```
 
 `dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll` and `odds` use `int`.
 
-Quote expressions that contain `>`, `<`, or `!`:
+Quote expressions that contain `>`, `<`, `!`, `{`, or `}`:
 
 ```bash
 dice odds '2d6>10'
 dice roll '(2d6)!>=10'
+dice odds 'd{1:1,6:2}'
 ```
 
 ## Notation
 
-Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. `d(n)` uses faces `1..n`. `d{1:1,6:2}` is one weighted die with those `{face:weight}` pairs. `3d{1:1,6:2}` sums three copies. Save writes faces in ascending order and combines duplicate faces.
+Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects `d(6)`. `d{1:1,6:2}` is one weighted die with those `{face:weight}` pairs. `3d{1:1,6:2}` sums three copies. Save writes faces in ascending order and combines duplicate faces.
 
 | Expression | Meaning |
 | --- | --- |
@@ -116,7 +153,7 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 
 ## Library
 
-The same engine is a header-only C++20 library.
+The same engine is a header-only C++20 library. `d(n)` is an n-sided die with faces `1..n`.
 
 ```cpp
 #include <dice/bigint.hpp>
