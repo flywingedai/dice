@@ -58,6 +58,7 @@ dice analyze 2d6 1 2 3
 dice mode int
 dice mode float
 dice --help
+dice --version
 ```
 
 `dice roll` prints every contributing face, then the total. `dice odds` and `dice analyze` print JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll`, `odds`, and `analyze` use `int`.

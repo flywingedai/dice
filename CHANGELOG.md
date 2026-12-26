@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.1.0 — 2026-12-26
+
+Internal release for use before a public 1.0.0.
+
+### Fixed
+
+- Integers that do not fit in `int` are rejected in roll strings (#1).
+- Unlimited explode whose condition is always true throws `dice::Error` (#2).
+- Huge dice, keep, explode, and oversized odds tables throw `dice::Error` (#3).
+- `dice roll`, `dice odds`, and `dice analyze` use `int` mode when `HOME` and `XDG_CONFIG_HOME` are unset (#4).
+- README examples, notation, install, and quoting match current CLI and library behavior (#6).
+
+### Changed
+
+- `int` mode prints `total` and `weight` as JSON numbers and includes `percent` (#5).
+
+### Added
+
+- Face multiplication: `2d6*3` and `Roll::multiply` (#8).
+- Weighted dice: `d{1:1,6:2}` and `weighted()` (#9).
+- `dice analyze` and library `median()` / `stddev()` (#17).
+- `dice --version` prints `0.1.0`.
+- GitHub Actions CI on GCC and Clang, including install and a `find_package(dice)` consumer.
