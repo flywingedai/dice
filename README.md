@@ -39,6 +39,9 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. `d(n)` uses faces `
 | --- | --- |
 | `2d6+2` | Sum independent rolls and constants |
 | `2d6-1` | Subtract a constant |
+| `2d6*3` | Multiply the total by a constant |
+| `(1d6+1d8)*2` | Multiply a grouped total |
+| `2d6*3>=20` | Check the multiplied total |
 | `1d6+1d8+2` | Mixed pool |
 | `3d6>=10` | Check the sum; result is `0` or `1` |
 | `1d6==6` | Also `<=`, `>`, `<`, `!=` |
@@ -115,6 +118,7 @@ The same engine is a header-only C++20 library.
 #include <dice/bigint.hpp>
 
 auto attack = 2 * dice::bigint::d(6) + 2;
+auto doubled = dice::bigint::d(6).multiply(2);
 auto hit = dice::bigint::parse("2d20kh1");
 ```
 

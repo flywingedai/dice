@@ -86,11 +86,11 @@ private:
     }
 
     Roll parse_expr() {
-        Roll left = parse_term();
+        Roll left = parse_product();
         while (peek() == '+' || peek() == '-') {
             const char op = get();
             if (op == '+') {
-                left = left + parse_term();
+                left = left + parse_product();
                 continue;
             }
             if (!std::isdigit(static_cast<unsigned char>(peek()))) {
@@ -103,6 +103,19 @@ private:
             left = left - value;
         }
         return left;
+    }
+
+    Roll parse_product() {
+        Roll left = parse_term();
+        bool scaled = false;
+        while (consume('*')) {
+            left = left.multiply(parse_signed_int());
+            scaled = true;
+        }
+        if (!scaled) {
+            return left;
+        }
+        return parse_explode(parse_condition(left));
     }
 
     Roll parse_term() {

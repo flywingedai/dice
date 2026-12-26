@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <limits>
 #include <map>
 #include <memory>
 #include <random>
@@ -18,7 +19,7 @@
 
 namespace dice::detail {
 
-enum class Kind { die, constant, sum, repeat, condition, keep, explode };
+enum class Kind { die, constant, sum, repeat, condition, keep, explode, multiply };
 
 enum class Cond { ge, le, gt, lt, eq, ne, range };
 
@@ -96,6 +97,14 @@ inline std::vector<int> consecutive_ranks(int count) {
         ranks.push_back(rank);
     }
     return ranks;
+}
+
+inline int scaled_total(int value, int factor) {
+    const long long scaled = static_cast<long long>(value) * static_cast<long long>(factor);
+    if (scaled < std::numeric_limits<int>::min() || scaled > std::numeric_limits<int>::max()) {
+        throw Error("multiplied total does not fit in int");
+    }
+    return static_cast<int>(scaled);
 }
 
 inline constexpr int max_die_sides = 1000;
@@ -202,6 +211,15 @@ public:
     /// Roll `times` times and keep the lowest `count` totals.
     BasicRoll keep_low(int times, int count) const {
         return make_keep(times, consecutive_ranks(count), false);
+    }
+
+    /// Scale every outcome of this roll by `factor`.
+    BasicRoll multiply(int factor) const {
+        auto node = std::make_shared<Node>();
+        node->kind = Kind::multiply;
+        node->value = factor;
+        node->children = {node_};
+        return BasicRoll{std::move(node)};
     }
 
     /// Reroll and add while the latest result is at least `threshold`.
@@ -437,6 +455,14 @@ private:
             case Kind::explode:
                 return explode_odds(build_odds(*node.children.front()), node.cond, node.value,
                                     node.count);
+            case Kind::multiply: {
+                Odds dist = build_odds(*node.children.front());
+                check_status(dist.extend([&](const auto& entry) {
+                                 return scaled_total(entry.data, node.value);
+                             }),
+                             "multiply odds");
+                return dist;
+            }
         }
         throw Error("unknown roll kind");
     }
@@ -630,7 +656,7 @@ private:
                 }
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
-                const bool wrap = child.kind == Kind::sum ||
+                const bool wrap = child.kind == Kind::sum || child.kind == Kind::multiply ||
                                   (child.kind == Kind::repeat &&
                                    child.children.front()->kind != Kind::die);
                 if (wrap) {
@@ -659,6 +685,14 @@ private:
                     body += std::to_string(node.count);
                 }
                 return body + cond_text(node.cond) + std::to_string(node.value);
+            }
+            case Kind::multiply: {
+                const Node& child = *node.children.front();
+                std::string body = print_node(child);
+                if (child.kind == Kind::sum) {
+                    body = "(" + body + ")";
+                }
+                return body + "*" + std::to_string(node.value);
             }
         }
         throw Error("unknown roll kind");
@@ -742,6 +776,13 @@ private:
                     }
                     ++explosions;
                 }
+            }
+            case Kind::multiply: {
+                Outcome part = evaluate(*node.children.front(), rng);
+                outcome.dice = part.dice;
+                outcome.children.push_back(part);
+                outcome.total = scaled_total(part.total, node.value);
+                return outcome;
             }
         }
         throw Error("unknown roll kind");
