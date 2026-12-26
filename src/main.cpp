@@ -134,7 +134,7 @@ void print_odds(const Roll& roll, Mode mode) {
               << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
               << "  \"expression\": " << json_escape(roll.str()) << ",\n";
     if constexpr (std::is_same_v<typename Roll::odds_type, dice::bigint::Odds>) {
-        std::cout << "  \"total\": " << json_escape(odds::bigint_string(dist.total()))
+        std::cout << "  \"total\": " << odds::bigint_string(dist.total())
                   << ",\n  \"outcomes\": [";
     } else {
         std::cout << "  \"total\": 100,\n  \"outcomes\": [";
@@ -143,12 +143,10 @@ void print_odds(const Roll& roll, Mode mode) {
         const auto& entry = entries[i];
         std::cout << (i == 0 ? "\n" : ",\n") << "    {\"value\": " << entry.data;
         if constexpr (std::is_same_v<typename Roll::odds_type, dice::bigint::Odds>) {
-            std::cout << ", \"weight\": " << json_escape(odds::bigint_string(entry.weight));
-        } else {
-            std::cout << ", \"percent\": " << std::defaultfloat << std::setprecision(4)
-                      << dist.weight_as_percent(entry.weight);
+            std::cout << ", \"weight\": " << odds::bigint_string(entry.weight);
         }
-        std::cout << '}';
+        std::cout << ", \"percent\": " << std::defaultfloat << std::setprecision(4)
+                  << dist.weight_as_percent(entry.weight) << '}';
     }
     if (!entries.empty()) {
         std::cout << '\n' << "  ";

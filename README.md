@@ -22,7 +22,7 @@ dice mode int
 dice mode float
 ```
 
-`dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll` and `odds` use `int`.
+`dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll` and `odds` use `int`.
 
 Quote expressions that contain `>`, `<`, or `!`:
 
@@ -66,16 +66,45 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 
 ## Odds output
 
-`int` mode:
+`int` mode prints exact decimal weights and percents. Weights may exceed 2^53; parse `weight` as a decimal integer.
 
 ```json
-{"value": 7, "weight": "6"}
+{
+  "mode": "int",
+  "expression": "2d6",
+  "total": 36,
+  "outcomes": [
+    {"value": 2, "weight": 1, "percent": 2.778},
+    {"value": 3, "weight": 2, "percent": 5.556},
+    {"value": 4, "weight": 3, "percent": 8.333},
+    {"value": 5, "weight": 4, "percent": 11.11},
+    {"value": 6, "weight": 5, "percent": 13.89},
+    {"value": 7, "weight": 6, "percent": 16.67},
+    {"value": 8, "weight": 5, "percent": 13.89},
+    {"value": 9, "weight": 4, "percent": 11.11},
+    {"value": 10, "weight": 3, "percent": 8.333},
+    {"value": 11, "weight": 2, "percent": 5.556},
+    {"value": 12, "weight": 1, "percent": 2.778}
+  ]
+}
 ```
 
 `float` mode:
 
 ```json
-{"value": 7, "percent": 16.67}
+{
+  "mode": "float",
+  "expression": "1d6",
+  "total": 100,
+  "outcomes": [
+    {"value": 1, "percent": 16.67},
+    {"value": 2, "percent": 16.67},
+    {"value": 3, "percent": 16.67},
+    {"value": 4, "percent": 16.67},
+    {"value": 5, "percent": 16.67},
+    {"value": 6, "percent": 16.67}
+  ]
+}
 ```
 
 ## Library

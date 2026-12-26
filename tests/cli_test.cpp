@@ -64,9 +64,12 @@ int main(int argc, char** argv) {
     expect(run_dice("odds 2d6", out, err) == 0, "odds 2d6 succeeds");
     expect(out.find("\"mode\": \"int\"") != std::string::npos, "odds json reports int mode");
     expect(out.find("\"expression\": \"2d6\"") != std::string::npos, "odds json reports expression");
-    expect(out.find("\"value\": 2, \"weight\": \"1\"") != std::string::npos, "2d6 int weight for 2");
-    expect(out.find("\"value\": 7, \"weight\": \"6\"") != std::string::npos, "2d6 int weight for 7");
-    expect(out.find("\"total\": \"36\"") != std::string::npos, "2d6 int total mass");
+    expect(out.find("\"value\": 2, \"weight\": 1, \"percent\": 2.778") != std::string::npos,
+           "2d6 int weight and percent for 2");
+    expect(out.find("\"value\": 7, \"weight\": 6, \"percent\": 16.67") != std::string::npos,
+           "2d6 int weight and percent for 7");
+    expect(out.find("\"total\": 36") != std::string::npos, "2d6 int total mass");
+    expect(out.find("\"weight\": \"") == std::string::npos, "int weights are JSON numbers");
 
     expect(run_dice("mode float", out, err) == 0, "switch to float for odds");
     expect(run_dice("odds 1d6", out, err) == 0, "float odds 1d6 succeeds");
