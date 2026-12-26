@@ -95,6 +95,26 @@ int main(int argc, char** argv) {
     expect(run_dice("odds 2d20kh1", out, err) == 0, "tabletop odds 2d20kh1 succeeds");
     expect(run_dice("odds '1d6!>=6'", out, err) == 0, "tabletop odds 1d6!>=6 succeeds");
 
+    expect(run_dice("mode int", out, err) == 0, "restore int mode for multiply odds");
+    expect(run_dice("odds '2d6*3'", out, err) == 0, "odds 2d6*3 succeeds");
+    expect(out.find("\"expression\": \"2d6*3\"") != std::string::npos, "odds json reports 2d6*3");
+    expect(out.find("\"value\": 6, \"weight\": 1") != std::string::npos, "2d6*3 includes 6");
+    expect(out.find("\"value\": 36, \"weight\": 1") != std::string::npos, "2d6*3 includes 36");
+    expect(out.find("\"value\": 7,") == std::string::npos, "2d6*3 omits unscaled 7");
+    expect(run_dice("odds '(1d6+1d8)*2'", out, err) == 0, "odds grouped multiply succeeds");
+    expect(out.find("\"expression\": \"(1d6+1d8)*2\"") != std::string::npos,
+           "odds json reports grouped multiply");
+    expect(run_dice("odds '2d6*3+1'", out, err) == 0, "odds 2d6*3+1 succeeds");
+    expect(out.find("\"expression\": \"2d6*3+1\"") != std::string::npos, "odds json reports 2d6*3+1");
+    expect(out.find("\"value\": 7, \"weight\": 1") != std::string::npos, "2d6*3+1 includes 7");
+    expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
+    expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
+    expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");
+    expect(run_dice("odds '2d6*2147483648'", out, err) == 1, "overflowing multiplier exits 1");
+    expect(!err.empty(), "overflowing multiplier writes stderr");
+    expect(run_dice("odds '2000000000*2'", out, err) == 1, "scaled total overflow exits 1");
+    expect(!err.empty(), "scaled total overflow writes stderr");
+
     expect(run_dice("odds d2147483647", out, err) == 1, "INT_MAX sides odds exits 1");
     expect(!err.empty(), "INT_MAX sides writes stderr");
     expect(run_dice("odds d100000", out, err) == 1, "huge sides odds exits 1");

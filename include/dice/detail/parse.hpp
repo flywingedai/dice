@@ -86,11 +86,11 @@ private:
     }
 
     Roll parse_expr() {
-        Roll left = parse_term();
+        Roll left = parse_product();
         while (peek() == '+' || peek() == '-') {
             const char op = get();
             if (op == '+') {
-                left = left + parse_term();
+                left = left + parse_product();
                 continue;
             }
             if (!std::isdigit(static_cast<unsigned char>(peek()))) {
@@ -101,6 +101,14 @@ private:
                 throw Error("only constant subtraction is supported");
             }
             left = left - value;
+        }
+        return left;
+    }
+
+    Roll parse_product() {
+        Roll left = parse_term();
+        while (consume('*')) {
+            left = left.multiply(parse_signed_int());
         }
         return left;
     }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <string>
 
@@ -68,6 +69,34 @@ void test_backend(const char* suite_name) {
         expect(same, "2*d(6) matches d(6)+d(6)");
         expect(mass_of(a, 2) == mass_of(a, 12), "2d6 endpoints match");
         expect(near(two.mean(), 7.0L), "2d6 mean is 7");
+        expect(near((2 * Roll::die(6)).mean(), 7.0L), "2*d(6) remains repetition");
+    }
+
+    {
+        const Roll scaled = (2 * Roll::die(6)).multiply(3);
+        const auto dist = scaled.odds();
+        expect(dist.size() == 11, "2d6*3 support is 6..36");
+        expect(dist.find(6) != nullptr && dist.find(36) != nullptr, "2d6*3 endpoints");
+        expect(dist.find(2) == nullptr && dist.find(7) == nullptr, "2d6*3 skips unscaled totals");
+        expect(near(scaled.mean(), 21.0L), "2d6*3 mean is 21");
+        expect(near(scaled.at_least(21), (2 * Roll::die(6)).at_least(7)),
+               "2d6*3 at_least uses scaled totals");
+        expect(near(((Roll::die(6) + Roll::die(8)).multiply(2)).mean(), 16.0L),
+               "(1d6+1d8)*2 mean");
+        expect(near((scaled + 1).mean(), 22.0L), "2d6*3+1 mean");
+
+        std::mt19937_64 rng{6};
+        const auto outcome = scaled.roll(rng);
+        expect(outcome.dice.size() == 2, "2d6*3 records original faces");
+        expect(outcome.total == (outcome.dice[0] + outcome.dice[1]) * 3, "2d6*3 total is scaled");
+        expect(outcome.children.size() == 1, "multiply keeps the inner roll");
+        expect(outcome.children[0].total == outcome.dice[0] + outcome.dice[1],
+               "multiply child total is unscaled");
+
+        std::mt19937_64 sample_rng{6};
+        const int sampled = scaled.sample(sample_rng);
+        expect(sampled >= 6 && sampled <= 36 && sampled % 3 == 0, "2d6*3 sample is scaled");
+        expect(near((scaled >= 21).mean(), scaled.at_least(21)), "condition sees scaled totals");
     }
 
     {
@@ -240,6 +269,23 @@ void test_backend(const char* suite_name) {
             threw = true;
         }
         expect(threw, "reversed range throws");
+
+        threw = false;
+        try {
+            (void)Roll::constant(2000000000).multiply(2).odds();
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "scaled total overflow throws");
+
+        threw = false;
+        try {
+            std::mt19937_64 overflow_rng{7};
+            (void)Roll::constant(std::numeric_limits<int>::min()).multiply(-1).roll(overflow_rng);
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "INT_MIN * -1 roll throws");
     }
 
     (void)suite_name;
@@ -275,8 +321,19 @@ void test_strings(Parse parse, Save save) {
     round_trip("-2", "-2");
     round_trip("1d6-2", "1d6-2");
     round_trip("1d6>=-2", "1d6>=-2");
+    round_trip("2d6*3", "2d6*3");
+    round_trip(" 2d6 * 3 ", "2d6*3");
+    round_trip("(1d6+1d8)*2", "(1d6+1d8)*2");
+    round_trip("2d6*3+1", "2d6*3+1");
+    round_trip("2d6*3-1", "2d6*3-1");
+    round_trip("(2d6*3)>=10", "(2d6*3)>=10");
+    round_trip("2d6*-3", "2d6*-3");
 
     expect(near(parse("3d6").mean(), 10.5L), "parsed 3d6 mean");
+    expect(near(parse("2d6*3").mean(), 21.0L), "parsed 2d6*3 mean");
+    expect(near(parse("(1d6+1d8)*2").mean(), 16.0L), "parsed grouped multiply mean");
+    expect(near(parse("2d6*3+1").mean(), 22.0L), "parsed 2d6*3+1 mean");
+    expect(parse("2d6*3").odds().find(7) == nullptr, "parsed 2d6*3 uses scaled totals");
     expect(near(parse("3(1d6>=4)").mean(), 1.5L), "parsed success count mean");
     expect(near(parse("3d6>=10").mean(), parse("3d6").at_least(10)), "sum then condition");
     expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
@@ -319,6 +376,19 @@ void test_strings(Parse parse, Save save) {
     expect_throw("11d6kh1", "keep times above limit throws");
     expect_throw("1d6!21>=6", "explode max above limit throws");
     expect_throw("1d6!500>=6", "explode max 500 throws");
+    expect_throw("2d6*9999999999", "overflowing multiplier throws");
+    expect_throw("2d6*2147483648", "multiplier above INT_MAX throws");
+    expect_throw("2d6*-2147483649", "multiplier below INT_MIN throws");
+    expect_throw("2d6*", "missing multiplier throws");
+    expect_throw("2d6*1d6", "non-constant multiplier throws");
+
+    bool scaled_overflow = false;
+    try {
+        (void)parse("2000000000*2").odds();
+    } catch (const dice::Error&) {
+        scaled_overflow = true;
+    }
+    expect(scaled_overflow, "parsed scaled total overflow throws");
 
     bool huge_keep_odds = false;
     try {
