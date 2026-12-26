@@ -166,6 +166,38 @@ void test_backend(const char* suite_name) {
     }
 
     {
+        auto throws_error = [](auto&& fn) {
+            try {
+                fn();
+                return false;
+            } catch (const dice::Error&) {
+                return true;
+            }
+        };
+        const Roll always = Roll::die(1).explode_ge(1);
+        expect(throws_error([&] { (void)always.odds(); }), "always-true explode odds throws");
+        expect(throws_error([&] { (void)always.sample(); }), "always-true explode sample throws");
+        expect(throws_error([&] { (void)always.mean(); }), "always-true explode mean throws");
+        expect(throws_error([&] { (void)always.at_least(1); }),
+               "always-true explode at_least throws");
+        expect(throws_error([&] { (void)always.at_most(1); }),
+               "always-true explode at_most throws");
+        expect(throws_error([&] { (void)always.range(1, 1); }),
+               "always-true explode range throws");
+        std::mt19937_64 rng{5};
+        expect(throws_error([&] { (void)always.roll(rng); }), "always-true explode roll throws");
+        expect(throws_error([&] { (void)Roll::die(6).explode_ge(1).odds(); }),
+               "d6 explode on >=1 throws");
+
+        const Roll finite = Roll::die(1).explode_ge(1, 3);
+        expect(near(finite.mean(), 4.0L), "finite always-true explode still works");
+        expect(finite.odds().find(4) != nullptr, "1d1!3>=1 totals 4");
+        expect(finite.roll(rng).total == 4, "1d1!3>=1 roll totals 4");
+
+        expect(Roll::die(6).explode_ge(6).odds().size() > 0, "stoppable explode still finishes");
+    }
+
+    {
         bool threw = false;
         try {
             (void)Roll::die(0);
@@ -232,7 +264,8 @@ void test_strings(Parse parse, Save save) {
     expect(parse("(2d6)!3>=10").odds().size() > 0, "parsed explode odds");
     expect(near(parse("1d6!1==6").mean(), 3.5L + 3.5L / 6.0L), "parsed explode once mean");
     expect(parse("1d6!500>=6").odds().size() > 2000, "parsed explicit explode grows past size cap");
-    expect(parse("1d1!>=1").odds().size() > 0, "always-explode odds still finish");
+    expect(parse("1d1!3>=1").odds().find(4) != nullptr, "parsed finite always-true explode");
+    expect(parse("1d6!>=6").odds().size() > 0, "parsed stoppable explode still finishes");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
@@ -257,4 +290,12 @@ void test_strings(Parse parse, Save save) {
     expect_throw("4d6k2,2147483648", "keep rank list overflow throws");
     expect_throw("(2d6)!9999999999>=10", "overflowing explode cap throws");
     expect_throw("(2d6)!2147483648>=10", "explode cap above INT_MAX throws");
+
+    bool always_threw = false;
+    try {
+        (void)parse("1d1!>=1").odds();
+    } catch (const dice::Error&) {
+        always_threw = true;
+    }
+    expect(always_threw, "parsed always-true explode throws");
 }

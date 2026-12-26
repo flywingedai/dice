@@ -58,7 +58,7 @@ dice roll '3d6>=10'
 # total 1
 ```
 
-Explode without a count stops when the odds table reaches the software size cap: 800 entries in `int` mode, 2000 in `float` mode. An explicit count such as `!500` is kept even if the table grows past that cap.
+Explode without a count stops when the odds table reaches the software size cap: 800 entries in `int` mode, 2000 in `float` mode. An explicit count such as `!500` is kept even if the table grows past that cap. Unlimited explode is rejected when every inner outcome matches the condition. An explicit max still works, such as `1d1!3>=1`.
 
 ## Odds output
 
