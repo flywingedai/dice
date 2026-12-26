@@ -2,15 +2,18 @@
 #include "odds/bigint.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace {
 
@@ -88,9 +91,29 @@ void save_mode(Mode mode) {
 void print_help() {
     std::cout << "dice roll <expr>     roll and print faces, then the total\n"
               << "dice odds <expr>     print outcome weights as JSON\n"
+              << "dice analyze <expr> [sd...]\n"
+              << "                     print mean, median, stddev, and sd bands\n"
               << "dice mode [int|float]\n"
               << "                     show or set the odds backend\n"
               << "dice --help          show this help\n";
+}
+
+bool parse_number(std::string_view text, long double& value) {
+    if (text.empty()) {
+        return false;
+    }
+    const std::string token(text);
+    char* end = nullptr;
+    value = std::strtold(token.c_str(), &end);
+    return end != token.c_str() && *end == '\0' && std::isfinite(value);
+}
+
+long double parse_sd(std::string_view text) {
+    long double value = 0;
+    if (!parse_number(text, value) || value <= 0.0L) {
+        fail("sd must be a positive number");
+    }
+    return value;
 }
 
 void print_roll(const dice::Outcome& outcome) {
@@ -155,6 +178,60 @@ void print_odds(const Roll& roll, Mode mode) {
     std::cout << "]\n}\n";
 }
 
+void print_stat(long double value) {
+    std::cout << std::defaultfloat << std::setprecision(4) << value;
+}
+
+template <class Roll>
+double band_percent(const Roll& roll, long double low, long double high) {
+    const long double lo = std::ceil(low);
+    const long double hi = std::floor(high);
+    if (lo > hi || lo > static_cast<long double>(std::numeric_limits<int>::max()) ||
+        hi < static_cast<long double>(std::numeric_limits<int>::min())) {
+        return 0.0;
+    }
+    const int lo_i = lo < static_cast<long double>(std::numeric_limits<int>::min())
+                         ? std::numeric_limits<int>::min()
+                         : static_cast<int>(lo);
+    const int hi_i = hi > static_cast<long double>(std::numeric_limits<int>::max())
+                         ? std::numeric_limits<int>::max()
+                         : static_cast<int>(hi);
+    return 100.0 * roll.range(lo_i, hi_i);
+}
+
+template <class Roll>
+void print_analyze(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
+    const long double mu = roll.mean();
+    const int mid = roll.median();
+    const long double sigma = roll.stddev();
+
+    std::cout << "{\n"
+              << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
+              << "  \"expression\": " << json_escape(roll.str()) << ",\n"
+              << "  \"mean\": ";
+    print_stat(mu);
+    std::cout << ",\n  \"median\": " << mid << ",\n  \"stddev\": ";
+    print_stat(sigma);
+    std::cout << ",\n  \"bands\": [";
+    for (std::size_t i = 0; i < sds.size(); ++i) {
+        const long double sd = sds[i];
+        const long double low = mu - sd * sigma;
+        const long double high = mu + sd * sigma;
+        std::cout << (i == 0 ? "\n" : ",\n") << "    {\"sd\": ";
+        print_stat(sd);
+        std::cout << ", \"low\": ";
+        print_stat(low);
+        std::cout << ", \"high\": ";
+        print_stat(high);
+        std::cout << ", \"percent\": " << std::defaultfloat << std::setprecision(4)
+                  << band_percent(roll, low, high) << '}';
+    }
+    if (!sds.empty()) {
+        std::cout << '\n' << "  ";
+    }
+    std::cout << "]\n}\n";
+}
+
 int run(int argc, char** argv) {
     if (argc < 2) {
         print_help();
@@ -177,6 +254,31 @@ int run(int argc, char** argv) {
         const Mode mode = parse_mode(argv[2]);
         save_mode(mode);
         std::cout << mode_name(mode) << '\n';
+        return 0;
+    }
+
+    if (command == "analyze") {
+        if (argc < 3) {
+            fail("usage: dice analyze <expr> [sd...]");
+        }
+        std::string expr;
+        std::vector<long double> sds;
+        long double first_extra = 0;
+        if (argc == 3 || !parse_number(argv[3], first_extra)) {
+            expr = join_args(argc, argv, 2);
+            sds.push_back(1);
+        } else {
+            expr = argv[2];
+            for (int i = 3; i < argc; ++i) {
+                sds.push_back(parse_sd(argv[i]));
+            }
+        }
+        const Mode mode = load_mode();
+        if (mode == Mode::integer) {
+            print_analyze(dice::bigint::parse(expr), mode, sds);
+        } else {
+            print_analyze(dice::long_double::parse(expr), mode, sds);
+        }
         return 0;
     }
 

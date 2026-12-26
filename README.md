@@ -1,6 +1,6 @@
 # dice
 
-CLI for rolling dice and printing outcome odds.
+CLI for rolling dice, printing outcome odds, and analyzing a finished roll.
 
 ## Build and test
 
@@ -53,12 +53,14 @@ Include the umbrella header or a single backend. The public `include/` tree is s
 ```bash
 dice roll 2d6
 dice odds 2d6
+dice analyze 2d6
+dice analyze 2d6 1 2 3
 dice mode int
 dice mode float
 dice --help
 ```
 
-`dice roll` prints every contributing face, then the total. `dice odds` prints JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll` and `odds` use `int`.
+`dice roll` prints every contributing face, then the total. `dice odds` and `dice analyze` print JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll`, `odds`, and `analyze` use `int`.
 
 Quote expressions that contain `>`, `<`, `!`, `{`, or `}`:
 
@@ -151,6 +153,23 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 }
 ```
 
+## Analyze output
+
+`dice analyze <expr>` prints mean, median, stddev, and the 1σ band. Extra positive `sd` arguments add those bands. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output.
+
+```json
+{
+  "mode": "int",
+  "expression": "2d6",
+  "mean": 7,
+  "median": 7,
+  "stddev": 2.415,
+  "bands": [
+    {"sd": 1, "low": 4.585, "high": 9.415, "percent": 66.67}
+  ]
+}
+```
+
 ## Library
 
 The same engine is a header-only C++20 library. `d(n)` is an n-sided die with faces `1..n`.
@@ -162,6 +181,8 @@ auto attack = 2 * dice::bigint::d(6) + 2;
 auto doubled = dice::bigint::d(6).multiply(2);
 auto loaded = dice::bigint::weighted({{1, 1}, {6, 2}});
 auto hit = dice::bigint::parse("2d20kh1");
+auto mid = hit.median();
+auto spread = hit.stddev();
 ```
 
 `#include <dice/long_double.hpp>` selects the float backend. `#include <dice/dice.hpp>` includes both.

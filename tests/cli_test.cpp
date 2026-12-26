@@ -79,6 +79,48 @@ int main(int argc, char** argv) {
            "1d6 float percent uses 4 significant figures");
     expect(out.find("\"weight\"") == std::string::npos, "float odds omit raw weights");
 
+    expect(run_dice("mode int", out, err) == 0, "restore int mode for analyze");
+    expect(run_dice("analyze 2d6", out, err) == 0, "analyze 2d6 succeeds");
+    expect(out.find("\"mode\": \"int\"") != std::string::npos, "analyze json reports int mode");
+    expect(out.find("\"expression\": \"2d6\"") != std::string::npos,
+           "analyze json reports expression");
+    expect(out.find("\"mean\": 7") != std::string::npos, "2d6 analyze mean is 7");
+    expect(out.find("\"median\": 7") != std::string::npos, "2d6 analyze median is 7");
+    expect(out.find("\"stddev\": 2.415") != std::string::npos, "2d6 analyze stddev uses 4 sig figs");
+    expect(out.find("{\"sd\": 1, \"low\": 4.585, \"high\": 9.415, \"percent\": 66.67}") !=
+               std::string::npos,
+           "analyze 2d6 prints the default 1sd band");
+    expect(out.find("\"sd\": 2") == std::string::npos, "default analyze omits extra bands");
+
+    expect(run_dice("analyze 2d6 1 2", out, err) == 0, "analyze 2d6 1 2 succeeds");
+    expect(out.find("{\"sd\": 1, \"low\": 4.585, \"high\": 9.415, \"percent\": 66.67}") !=
+               std::string::npos,
+           "analyze 2d6 1 2 includes 1sd");
+    expect(out.find("{\"sd\": 2, \"low\": 2.17, \"high\": 11.83, \"percent\": 94.44}") !=
+               std::string::npos,
+           "analyze 2d6 1 2 includes 2sd");
+
+    expect(run_dice("analyze 1d6", out, err) == 0, "analyze 1d6 succeeds");
+    expect(out.find("\"median\": 3") != std::string::npos, "1d6 median uses the cumulative 50% rule");
+
+    expect(run_dice("mode float", out, err) == 0, "switch to float for analyze");
+    expect(run_dice("analyze 2d6", out, err) == 0, "float analyze 2d6 succeeds");
+    expect(out.find("\"mode\": \"float\"") != std::string::npos, "analyze json reports float mode");
+    expect(out.find("\"mean\": 7") != std::string::npos, "float 2d6 analyze mean is 7");
+    expect(out.find("\"percent\": 66.67") != std::string::npos, "float 2d6 1sd percent");
+    expect(run_dice("mode int", out, err) == 0, "restore int mode after analyze");
+
+    expect(run_dice("analyze 2d6 0", out, err) == 1, "zero sd exits 1");
+    expect(!err.empty(), "zero sd writes stderr");
+    expect(run_dice("analyze 2d6 -1", out, err) == 1, "negative sd exits 1");
+    expect(!err.empty(), "negative sd writes stderr");
+    expect(run_dice("analyze 2d6 1 nope", out, err) == 1, "non-numeric sd exits 1");
+    expect(!err.empty(), "non-numeric sd writes stderr");
+    expect(run_dice("analyze", out, err) == 1, "analyze without expression exits 1");
+    expect(!err.empty(), "analyze without expression writes stderr");
+    expect(run_dice("analyze nope", out, err) == 1, "invalid analyze expression exits 1");
+    expect(!err.empty(), "invalid analyze expression writes stderr");
+
     expect(run_dice("odds nope", out, err) != 0, "invalid expression fails");
     expect(!err.empty(), "invalid expression writes stderr");
     expect(run_dice("odds '1d6>=9999999999'", out, err) == 1, "overflowing integer exits 1");
