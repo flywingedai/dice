@@ -156,7 +156,7 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 
 ## Analyze output
 
-`dice analyze <expr>` prints mean, median, stddev, and the 1σ band. Extra positive `sd` arguments add those bands. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output.
+`dice analyze <expr>` prints mean, median, stddev, and the 1σ band. Extra positive `sd` arguments add those bands. The 1σ band is always first; later bands follow the extra arguments in the order given, and each `sd` is printed once. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output.
 
 ```json
 {

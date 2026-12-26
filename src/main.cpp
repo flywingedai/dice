@@ -268,15 +268,17 @@ int run(int argc, char** argv) {
             fail("usage: dice analyze <expr> [sd...]");
         }
         std::string expr;
-        std::vector<long double> sds;
+        std::vector<long double> sds{1};
         long double first_extra = 0;
         if (argc == 3 || !parse_number(argv[3], first_extra)) {
             expr = join_args(argc, argv, 2);
-            sds.push_back(1);
         } else {
             expr = argv[2];
             for (int i = 3; i < argc; ++i) {
-                sds.push_back(parse_sd(argv[i]));
+                const long double sd = parse_sd(argv[i]);
+                if (std::find(sds.begin(), sds.end(), sd) == sds.end()) {
+                    sds.push_back(sd);
+                }
             }
         }
         const Mode mode = load_mode();

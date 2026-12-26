@@ -101,6 +101,29 @@ int main(int argc, char** argv) {
                std::string::npos,
            "analyze 2d6 1 2 includes 2sd");
 
+    expect(run_dice("analyze 2d6 2", out, err) == 0, "analyze 2d6 2 succeeds");
+    expect(out.find("{\"sd\": 1, \"low\": 4.585, \"high\": 9.415, \"percent\": 66.67}") !=
+               std::string::npos,
+           "analyze 2d6 2 keeps the default 1sd band");
+    expect(out.find("{\"sd\": 2, \"low\": 2.17, \"high\": 11.83, \"percent\": 94.44}") !=
+               std::string::npos,
+           "analyze 2d6 2 adds the 2sd band");
+    expect(out.find("\"sd\": 1") < out.find("\"sd\": 2"), "analyze 2d6 2 prints 1sd before 2sd");
+
+    expect(run_dice("analyze 2d6 2 3", out, err) == 0, "analyze 2d6 2 3 succeeds");
+    expect(out.find("{\"sd\": 1, \"low\": 4.585, \"high\": 9.415, \"percent\": 66.67}") !=
+               std::string::npos,
+           "analyze 2d6 2 3 keeps the default 1sd band");
+    expect(out.find("{\"sd\": 2, \"low\": 2.17, \"high\": 11.83, \"percent\": 94.44}") !=
+               std::string::npos,
+           "analyze 2d6 2 3 includes 2sd");
+    expect(out.find("{\"sd\": 3, \"low\": -0.2457, \"high\": 14.25, \"percent\": 100}") !=
+               std::string::npos,
+           "analyze 2d6 2 3 includes 3sd");
+    expect(out.find("\"sd\": 1") < out.find("\"sd\": 2") &&
+               out.find("\"sd\": 2") < out.find("\"sd\": 3"),
+           "analyze 2d6 2 3 prints 1sd, 2sd, then 3sd");
+
     expect(run_dice("analyze 1d6", out, err) == 0, "analyze 1d6 succeeds");
     expect(out.find("\"median\": 3") != std::string::npos, "1d6 median uses the cumulative 50% rule");
 
