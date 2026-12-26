@@ -76,6 +76,12 @@ int main(int argc, char** argv) {
     expect(!err.empty(), "invalid expression writes stderr");
     expect(run_dice("odds '1d6>=9999999999'", out, err) == 1, "overflowing integer exits 1");
     expect(!err.empty(), "overflowing integer writes stderr");
+    expect(run_dice("odds '1d1!>=1'", out, err) == 1, "always-true explode odds exits 1");
+    expect(!err.empty(), "always-true explode odds writes stderr");
+    expect(run_dice("roll '1d1!>=1'", out, err) == 1, "always-true explode roll exits 1");
+    expect(!err.empty(), "always-true explode roll writes stderr");
+    expect(run_dice("odds '1d1!3>=1'", out, err) == 0, "finite always-true explode odds succeeds");
+    expect(out.find("\"value\": 4") != std::string::npos, "finite always-true explode totals 4");
     expect(run_dice("mode maybe", out, err) != 0, "invalid mode fails");
 
     fs::remove_all(g_config);
