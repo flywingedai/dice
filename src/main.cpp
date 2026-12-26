@@ -1,4 +1,5 @@
 #include "dice/dice.hpp"
+#include "dice/version.hpp"
 #include "odds/bigint.hpp"
 
 #include <algorithm>
@@ -95,7 +96,8 @@ void print_help() {
               << "                     print mean, median, stddev, and sd bands\n"
               << "dice mode [int|float]\n"
               << "                     show or set the odds backend\n"
-              << "dice --help          show this help\n";
+              << "dice --help          show this help\n"
+              << "dice --version       print the version\n";
 }
 
 bool parse_number(std::string_view text, long double& value) {
@@ -240,6 +242,10 @@ int run(int argc, char** argv) {
     const std::string_view command = argv[1];
     if (command == "-h" || command == "--help" || command == "help") {
         print_help();
+        return 0;
+    }
+    if (command == "--version") {
+        std::cout << DICE_VERSION << '\n';
         return 0;
     }
 

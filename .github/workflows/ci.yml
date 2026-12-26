@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: flywingedai/odds
+          ref: v0.1.0
+          path: odds-src
+      - name: Install Clang
+        if: matrix.compiler == 'clang++'
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install odds
+        run: |
+          cmake -S odds-src -B odds-build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DODDS_BUILD_TESTS=OFF -DODDS_BUILD_BENCHMARKS=OFF
+          cmake --build odds-build
+          cmake --install odds-build --prefix "$GITHUB_WORKSPACE/install"
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/install"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install
+        run: cmake --install build --prefix "$GITHUB_WORKSPACE/install"
+      - name: Consume installed package
+        run: |
+          cmake -S tests/install_consumer -B consumer-build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/install"
+          cmake --build consumer-build
+          ./consumer-build/dice_install_consumer
