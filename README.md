@@ -33,15 +33,19 @@ dice roll '(2d6)!>=10'
 
 ## Notation
 
-Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. `d(n)` uses faces `1..n`.
+Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. `d(n)` uses faces `1..n`. `d{1:1,6:2}` is one weighted die with those `{face:weight}` pairs. `3d{1:1,6:2}` sums three copies. Save writes faces in ascending order and combines duplicate faces.
 
 | Expression | Meaning |
 | --- | --- |
+| `d{1:1,6:2}` | Weighted die; face 6 has twice the mass of face 1 |
+| `3d{1:1,6:2}` | Sum three weighted dice |
 | `2d6+2` | Sum independent rolls and constants |
 | `2d6-1` | Subtract a constant |
 | `2d6*3` | Multiply the total by a constant |
 | `(1d6+1d8)*2` | Multiply a grouped total |
 | `2d6*3>=20` | Check the multiplied total |
+| `d{1:1,6:2}>=6` | Check a weighted die |
+| `2d{1:1,6:2}kh1` | Keep the highest of two weighted dice |
 | `1d6+1d8+2` | Mixed pool |
 | `3d6>=10` | Check the sum; result is `0` or `1` |
 | `1d6==6` | Also `<=`, `>`, `<`, `!=` |
@@ -65,7 +69,7 @@ Explode without a count stops when the odds table reaches the software size cap:
 
 ## Limits
 
-A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at most 10 rolls and 10000 intermediate combinations. Explode max is at most 20. Any odds table is limited to 2000 outcomes. Expressions that exceed these limits throw `dice::Error`.
+A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at most 10 rolls and 10000 intermediate combinations. Explode max is at most 20. Any odds table is limited to 2000 outcomes, including a weighted die with more than 2000 distinct faces. Expressions that exceed these limits throw `dice::Error`.
 
 ## Odds output
 
@@ -119,6 +123,7 @@ The same engine is a header-only C++20 library.
 
 auto attack = 2 * dice::bigint::d(6) + 2;
 auto doubled = dice::bigint::d(6).multiply(2);
+auto loaded = dice::bigint::weighted({{1, 1}, {6, 2}});
 auto hit = dice::bigint::parse("2d20kh1");
 ```
 
