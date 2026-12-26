@@ -2,6 +2,8 @@
 
 CLI for rolling dice, printing outcome odds, and analyzing a finished roll.
 
+Requires GCC or Clang on Linux and C++20.
+
 ## Build and test
 
 Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.0. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`.
@@ -17,6 +19,8 @@ ctest --test-dir build --output-on-failure
 
 ## Install
 
+Install [`odds`](https://github.com/flywingedai/odds) 0.1.0 before installing dice. Installed dice headers include `odds`, and `find_package(dice)` looks for `odds`.
+
 ```bash
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
 cmake --build build
@@ -24,29 +28,6 @@ cmake --install build
 ```
 
 `make install` installs into the default prefix.
-
-## Consume
-
-Add this repository as a subdirectory. Tests and the CLI stay off unless requested:
-
-```cmake
-add_subdirectory(path/to/dice)
-target_link_libraries(my_app PRIVATE dice::dice)
-```
-
-Or use an installed package:
-
-```cmake
-find_package(dice 0.1.0 REQUIRED)
-target_link_libraries(my_app PRIVATE dice::dice)
-```
-
-Include the umbrella header or a single backend. The public `include/` tree is self-contained, including `dice/version.hpp` (`DICE_VERSION` is `"0.1.0"`):
-
-```cpp
-#include <dice/dice.hpp>
-#include <dice/bigint.hpp>
-```
 
 ## Usage
 
@@ -187,3 +168,29 @@ auto spread = hit.stddev();
 ```
 
 `#include <dice/long_double.hpp>` selects the float backend. `#include <dice/dice.hpp>` includes both.
+
+## Consume
+
+Consume means another C++ project uses this library. That project can add this repository as a subdirectory, or it can use an installed CMake package.
+
+Add this repository as a subdirectory. Tests and the CLI stay off unless requested. `odds` must already be findable: installed, present as `../odds` next to this repo, or pointed to with `DICE_ODDS_ROOT`.
+
+```cmake
+add_subdirectory(path/to/dice)
+target_link_libraries(my_app PRIVATE dice::dice)
+```
+
+Or use an installed package. Both `odds` 0.1.0 and `dice` must be installed, and CMake must be able to find both packages. Set `CMAKE_PREFIX_PATH` if they are not in a default prefix.
+
+```cmake
+find_package(dice 0.1.0 REQUIRED)
+target_link_libraries(my_app PRIVATE dice::dice)
+```
+
+Include the umbrella header or a single backend. `dice/version.hpp` defines `DICE_VERSION` (`"0.1.0"`). Dice headers include `odds`.
+
+```cpp
+#include <dice/dice.hpp>
+#include <dice/bigint.hpp>
+```
+

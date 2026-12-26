@@ -12,6 +12,7 @@ Internal release for use before a public 1.0.0.
 - Huge dice, keep, explode, and oversized odds tables throw `dice::Error` (#3).
 - `dice roll`, `dice odds`, and `dice analyze` use `int` mode when `HOME` and `XDG_CONFIG_HOME` are unset (#4).
 - README examples, notation, install, and quoting match current CLI and library behavior (#6).
+- README states compiler requirements, odds install order, and CMake consumption (#22).
 
 ### Changed
 
