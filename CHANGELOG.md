@@ -25,6 +25,7 @@ Internal release for use before a public 1.0.0.
 
 ### Added
 
+- Expression subtraction: `d6-d4`, `2d12-(d4+3)`, and `Roll::subtract(Roll)` subtract independent totals (#34).
 - Expression multiplication: `d6*d4`, `(2d12+3)*d4`, and `Roll::multiply(Roll)` multiply independent totals (#33).
 - Range conditions: `1d6[3,5]` checks that the total is in `[3, 5]` (#29).
 - Keep-rank spans: `4d6k2-4` keeps ranks 2, 3, and 4. Subtract after keep with parentheses, as in `(4d6k2)-4` (#29).

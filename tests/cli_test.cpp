@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
     expect(out.find("\"value\": 1, \"weight\": 3") != std::string::npos,
            "2d6-1>=10 counts hits of the subtracted total");
     expect(run_dice("odds '1d6+2-1>=6'", out, err) == 0, "odds mixed add-subtract condition succeeds");
-    expect(out.find("\"expression\": \"(1d6+2-1)>=6\"") != std::string::npos,
+    expect(out.find("\"expression\": \"((1d6+2)-1)>=6\"") != std::string::npos,
            "odds json reports mixed additive condition");
     expect(out.find("\"value\": 0, \"weight\": 4") != std::string::npos,
            "1d6+2-1>=6 counts misses of the mixed total");
@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
            "1d6+1d6>=4 counts hits of the sum");
     expect(out.find("\"value\": 2,") == std::string::npos, "1d6+1d6>=4 is a 0/1 check");
     expect(run_dice("odds 'd6-2*3'", out, err) == 0, "odds d6-2*3 succeeds");
-    expect(out.find("\"expression\": \"1d6-6\"") != std::string::npos,
+    expect(out.find("\"expression\": \"1d6-2*3\"") != std::string::npos,
            "d6-2*3 binds multiply before subtraction");
     expect(run_dice("odds '(d6>=4)*2'", out, err) == 0, "odds conditioned scale succeeds");
     expect(out.find("\"expression\": \"(1d6>=4)*2\"") != std::string::npos,
@@ -352,6 +352,61 @@ int main(int argc, char** argv) {
            "widened subtraction reaches INT_MAX");
     expect(run_dice("odds '0-1073741824*-2'", out, err) == 1, "overflowing subtraction exits 1");
     expect(run_dice("odds '0--2147483648'", out, err) == 1, "INT_MIN subtrahend overflow exits 1");
+    expect(run_dice("odds 'd{-1:1}--2147483648'", out, err) == 0,
+           "die minus INT_MIN succeeds");
+    expect(out.find("\"value\": 2147483647, \"weight\": 1") != std::string::npos,
+           "d{-1:1}--2147483648 reaches INT_MAX");
+    expect(run_dice("odds 'd{2147483647:1}--1'", out, err) == 1,
+           "overflowing die subtraction exits 1");
+    expect(run_dice("roll 'd{2147483647:1}--1'", out, err) == 1,
+           "overflowing die subtraction roll exits 1");
+    expect(run_dice("odds '(d6>=4)-d2'", out, err) == 0 && json_expression(out) == "(1d6>=4)-1d2",
+           "condition minus die saves grouped");
+    expect(run_dice("odds 'd6+(d4-d2)'", out, err) == 0 &&
+               json_expression(out) == "1d6+(1d4-1d2)",
+           "subtract summand saves grouped");
+    expect(run_dice("odds '1d6+((4d6k2)-4)'", out, err) == 0 &&
+               json_expression(out) == "1d6+((4d6k2)-4)",
+           "keep subtract summand saves grouped");
+    expect(run_dice("odds '(d6+4d6k2)-d4'", out, err) == 0 &&
+               json_expression(out) == "(1d6+4d6k2)-1d4",
+           "sum minus die after keep disambiguation");
+    expect(run_dice("odds '(d6-4d6k2)-d4'", out, err) == 0 &&
+               json_expression(out) == "(1d6-(4d6k2))-1d4",
+           "subtract with trailing keep on right saves grouped");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0,
+           "trailing-right keep subtract re-parses");
+    expect(run_dice("odds '4d6k2+-4'", out, err) == 0 && json_expression(out) == "(4d6k2)+-4",
+           "keep plus negative constant saves explicitly");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0,
+           "keep plus negative constant re-parses");
+    expect(run_dice("odds 'd6-d4'", out, err) == 0, "odds d6-d4 succeeds");
+    expect(out.find("\"expression\": \"1d6-1d4\"") != std::string::npos,
+           "odds json reports expression subtract");
+    expect(out.find("\"total\": 24") != std::string::npos, "d6-d4 total weight is 24");
+    expect(out.find("\"value\": 0, \"weight\": 4") != std::string::npos, "d6-d4 weight at 0 is 4");
+    expect(out.find("\"value\": -3, \"weight\": 1") != std::string::npos, "d6-d4 weight at -3 is 1");
+    expect(out.find("\"value\": 5, \"weight\": 1") != std::string::npos, "d6-d4 weight at 5 is 1");
+    expect(run_dice("odds 'd6-(d4-d2)'", out, err) == 0,
+           "odds grouped subtraction succeeds");
+    expect(out.find("\"expression\": \"1d6-(1d4-1d2)\"") != std::string::npos,
+           "odds json reports grouped subtraction");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
+               json_expression(out) == "1d6-(1d4-1d2)",
+           "grouped subtraction re-parses from saved form");
+    expect(run_dice("odds '(4d6k2)-d4'", out, err) == 0, "odds keep then subtract die succeeds");
+    expect(out.find("\"expression\": \"(4d6k2)-1d4\"") != std::string::npos,
+           "keep then subtract die saves with parentheses");
+    expect(run_dice("odds 'd6-2*d4'", out, err) == 0, "odds d6-2*d4 succeeds");
+    expect(out.find("\"expression\": \"1d6-2*1d4\"") != std::string::npos,
+           "d6-2*d4 binds multiply before subtraction");
+    expect(run_dice("analyze 'd6-d4'", out, err) == 0, "analyze d6-d4 succeeds");
+    expect(out.find("\"expression\": \"1d6-1d4\"") != std::string::npos,
+           "analyze json reports expression subtract");
+    expect(out.find("\"mean\": 1,") != std::string::npos, "d6-d4 analyze mean is 1");
+    expect(run_dice("roll 'd6-d4'", out, err) == 0, "roll d6-d4 succeeds");
+    expect(out.rfind("dice ", 0) == 0, "expression subtract roll prints faces");
+    expect(out.find("\ntotal ") != std::string::npos, "expression subtract roll prints total");
     expect(run_dice("odds 'd6*d4'", out, err) == 0, "odds d6*d4 succeeds");
     expect(out.find("\"expression\": \"1d6*1d4\"") != std::string::npos,
            "odds json reports expression multiply");
