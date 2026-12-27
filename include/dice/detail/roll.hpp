@@ -274,10 +274,13 @@ public:
         return {checked_odds(std::move(build.dist)), complete};
     }
 
-    Odds odds() const { return odds_with_metadata().dist; }
+    Odds odds() const {
+        OddsBuild build = build_odds_meta(*node_);
+        return checked_odds(std::move(build.dist));
+    }
 
     /// False when unlimited-explode truncation may omit outcomes; stats from `odds()` are approximate.
-    bool odds_complete() const { return odds_with_metadata().complete; }
+    bool odds_complete() const { return build_odds_meta(*node_).complete; }
 
     int sample() const { return sample(default_engine()); }
 
