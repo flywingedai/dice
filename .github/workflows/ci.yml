@@ -40,3 +40,41 @@ jobs:
           cmake -S tests/install_consumer -B consumer-build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/install"
           cmake --build consumer-build
           ./consumer-build/dice_install_consumer
+
+  ubsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: flywingedai/odds
+          ref: v0.1.1
+          path: odds-src
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install odds
+        env:
+          UBSAN_FLAGS: -fsanitize=undefined -fno-sanitize-recover=undefined -fsanitize=float-cast-overflow
+        run: |
+          cmake -S odds-src -B odds-build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            "-DCMAKE_CXX_FLAGS=${UBSAN_FLAGS}" \
+            "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=undefined" \
+            -DODDS_BUILD_TESTS=OFF -DODDS_BUILD_BENCHMARKS=OFF
+          cmake --build odds-build
+          cmake --install odds-build --prefix "$GITHUB_WORKSPACE/install"
+      - name: Configure
+        env:
+          UBSAN_FLAGS: -fsanitize=undefined -fno-sanitize-recover=undefined -fsanitize=float-cast-overflow
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            "-DCMAKE_CXX_FLAGS=${UBSAN_FLAGS}" \
+            "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=undefined" \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/install"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir build --output-on-failure

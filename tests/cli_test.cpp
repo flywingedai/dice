@@ -1,19 +1,64 @@
 #include "test_support.hpp"
 
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
 std::string g_dice;
 fs::path g_config;
+
+class ScopedTempDir {
+public:
+    explicit ScopedTempDir(const char* prefix) {
+        std::string pattern =
+            (fs::temp_directory_path() / (std::string(prefix) + "XXXXXX")).string();
+        buffer_.assign(pattern.begin(), pattern.end());
+        buffer_.push_back('\0');
+        if (::mkdtemp(buffer_.data()) != nullptr) {
+            path_ = fs::path(buffer_.data());
+        }
+    }
+
+    ScopedTempDir(const ScopedTempDir&) = delete;
+    ScopedTempDir& operator=(const ScopedTempDir&) = delete;
+
+    ~ScopedTempDir() {
+        if (!path_.empty()) {
+            std::error_code ec;
+            fs::remove_all(path_, ec);
+        }
+    }
+
+    const fs::path& path() const { return path_; }
+    explicit operator bool() const { return !path_.empty(); }
+
+private:
+    std::vector<char> buffer_;
+    fs::path path_;
+};
+
+fs::path user_mode_config_path() {
+    const char* home = std::getenv("HOME");
+    if (home == nullptr || home[0] == '\0') {
+        return {};
+    }
+    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    const fs::path base = xdg != nullptr && xdg[0] != '\0' ? fs::path(xdg) : (fs::path(home) / ".config");
+    return base / "dice" / "mode";
+}
 
 std::string read_file(const fs::path& path) {
     std::ifstream in(path);
@@ -55,6 +100,61 @@ int run_dice(const std::string& args, std::string& out, std::string& err) {
     return run_dice_env("XDG_CONFIG_HOME=\"" + g_config.string() + "\"", args, out, err);
 }
 
+std::optional<std::string> read_user_mode_config() {
+    const fs::path path = user_mode_config_path();
+    if (path.empty() || !fs::exists(path)) {
+        return std::nullopt;
+    }
+    return read_file(path);
+}
+
+bool concurrent_runs_isolated() {
+    const auto child_body = [&](const char* prefix) -> int {
+        ScopedTempDir config_dir(prefix);
+        if (!config_dir) {
+            return 1;
+        }
+        g_config = config_dir.path();
+        std::string out;
+        std::string err;
+        const std::string env = "XDG_CONFIG_HOME=\"" + config_dir.path().string() + "\"";
+        const int odds_status = run_dice_env(env, "odds 2d6", out, err);
+        if (odds_status != 0 || out.find("\"total\": 36") == std::string::npos) {
+            return 1;
+        }
+        const int analyze_status = run_dice_env(env, "analyze 2d6", out, err);
+        if (analyze_status != 0 || out.find("\"mean\": 7") == std::string::npos) {
+            return 1;
+        }
+        return 0;
+    };
+
+    const pid_t first = fork();
+    if (first == 0) {
+        _exit(child_body("dice-cli-conc-a-"));
+    }
+    if (first < 0) {
+        return false;
+    }
+
+    const pid_t second = fork();
+    if (second == 0) {
+        _exit(child_body("dice-cli-conc-b-"));
+    }
+    if (second < 0) {
+        return false;
+    }
+
+    bool ok = true;
+    for (const pid_t child : {first, second}) {
+        int status = 0;
+        if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 std::string extreme_analyze_sd() {
     const long double half_max = std::numeric_limits<long double>::max() / 2.0L;
     std::ostringstream out;
@@ -90,12 +190,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     g_dice = argv[1];
-    g_config = fs::temp_directory_path() / "dice-cli-test";
-    fs::remove_all(g_config);
-    fs::create_directories(g_config);
+    const std::optional<std::string> user_mode_before = read_user_mode_config();
+    ScopedTempDir config_dir("dice-cli-test-");
+    expect(static_cast<bool>(config_dir), "cli test temp directory is created");
+    g_config = config_dir.path();
 
     std::string out;
     std::string err;
+
+    expect(concurrent_runs_isolated(), "two concurrent cli runs stay isolated");
 
     expect(run_dice("--version", out, err) == 0 && out == "0.1.1\n", "--version prints 0.1.1");
     expect(run_dice("mode", out, err) == 0 && out == "int\n", "default mode is int");
@@ -629,6 +732,8 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '100(4d6>=14)'", out, err) == 0, "issue #44 huge pool odds succeeds");
     expect(odds_percents_are_finite(out), "huge pool odds percents are finite decimals");
 
-    fs::remove_all(g_config);
+    const std::optional<std::string> user_mode_after = read_user_mode_config();
+    expect(user_mode_before == user_mode_after, "cli tests do not change user mode config");
+
     return finish_tests("dice_cli_test");
 }

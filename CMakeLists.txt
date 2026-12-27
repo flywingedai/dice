@@ -116,6 +116,12 @@ if(DICE_BUILD_TESTS)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/validate_analyze_json.py
                     $<TARGET_FILE:dice_cli>
             )
+            add_test(
+                NAME dice_odds_json
+                COMMAND ${DICE_PYTHON3}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/validate_odds_json.py
+                    $<TARGET_FILE:dice_cli>
+            )
         endif()
     endif()
 endif()
