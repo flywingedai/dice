@@ -21,9 +21,6 @@
 
 namespace dice::detail {
 
-template <class Roll>
-class Parser;
-
 enum class Kind { die, weighted, constant, sum, subtract, repeat, condition, keep, explode, multiply };
 
 enum class Cond { ge, le, gt, lt, eq, ne, range };
@@ -152,9 +149,6 @@ inline constexpr std::size_t max_odds_entries = 2000;
 
 template <class Odds, std::size_t MaxOddsSize = 800>
 class BasicRoll {
-    template <class R>
-    friend class Parser;
-
 public:
     using odds_type = Odds;
     using entry_type = typename Odds::Entry;
@@ -364,29 +358,8 @@ public:
 
     std::string str() const { return print_node(*node_); }
 
-    static BasicRoll subtract_constant(const BasicRoll& left, int subtrahend) {
-        if (const std::optional<int> left_value = constant_value(*left.node_)) {
-            const long long result = static_cast<long long>(*left_value) -
-                                     static_cast<long long>(subtrahend);
-            if (result < std::numeric_limits<int>::min() ||
-                result > std::numeric_limits<int>::max()) {
-                throw Error("subtracted total does not fit in int");
-            }
-            return constant(static_cast<int>(result));
-        }
-        const long long addend = -static_cast<long long>(subtrahend);
-        if (addend < std::numeric_limits<int>::min() ||
-            addend > std::numeric_limits<int>::max()) {
-            throw Error("subtracted total does not fit in int");
-        }
-        return left + constant(static_cast<int>(addend));
-    }
-
     /// Subtract an independent roll total from this roll total.
     BasicRoll subtract(const BasicRoll& other) const {
-        if (const std::optional<int> right_value = constant_value(*other.node_)) {
-            return subtract_constant(*this, *right_value);
-        }
         auto node = std::make_shared<Node>();
         node->kind = Kind::subtract;
         node->children = {node_, other.node_};
@@ -409,7 +382,7 @@ public:
     }
 
     friend BasicRoll operator-(const BasicRoll& left, int right) {
-        return subtract_constant(left, right);
+        return left.subtract(BasicRoll::constant(right));
     }
 
     friend BasicRoll operator-(const BasicRoll& left, const BasicRoll& right) {
@@ -820,6 +793,45 @@ private:
         }
     }
 
+    static bool prints_with_trailing_keep_suffix(const Node& node) {
+        switch (node.kind) {
+            case Kind::keep:
+                return true;
+            case Kind::sum: {
+                std::vector<const Node*> parts;
+                collect_sum(node, parts);
+                return !parts.empty() && prints_with_trailing_keep_suffix(*parts.back());
+            }
+            case Kind::subtract:
+                return prints_with_trailing_keep_suffix(*node.children.front());
+            case Kind::multiply:
+                if (node.children.size() == 2) {
+                    return prints_with_trailing_keep_suffix(*node.children.front()) ||
+                           prints_with_trailing_keep_suffix(*node.children.back());
+                }
+                return prints_with_trailing_keep_suffix(*node.children.front());
+            default:
+                return false;
+        }
+    }
+
+    static bool subtract_left_needs_parens(const Node& node) {
+        return node.kind == Kind::condition || node.kind == Kind::keep || node.kind == Kind::sum ||
+               prints_with_trailing_keep_suffix(node);
+    }
+
+    static bool sum_summand_needs_parens(const Node& node) {
+        return node.kind == Kind::condition;
+    }
+
+    static std::string print_subtract_left(const Node& node) {
+        std::string body = print_node(node);
+        if (subtract_left_needs_parens(node)) {
+            body = "(" + body + ")";
+        }
+        return body;
+    }
+
     static std::string print_keep_suffix(const Node& node) {
         const bool consecutive = node.ranks == consecutive_ranks(static_cast<int>(node.ranks.size())) &&
                                  [&] {
@@ -878,10 +890,13 @@ private:
                         if (i != 0) {
                             out += '+';
                         }
-                        const bool wrap_keep =
-                            child.kind == Kind::keep && i + 1 < parts.size() &&
-                            parts[i + 1]->kind == Kind::constant && parts[i + 1]->value < 0;
-                        if (child.kind == Kind::condition || wrap_keep) {
+                        if (child.kind == Kind::subtract) {
+                            out += '(';
+                            out += print_subtract_left(*child.children.front());
+                            out += '-';
+                            out += print_subtract_right(*child.children.back());
+                            out += ')';
+                        } else if (sum_summand_needs_parens(child)) {
                             out += '(';
                             out += print_node(child);
                             out += ')';
@@ -892,13 +907,9 @@ private:
                 }
                 return out;
             }
-            case Kind::subtract: {
-                std::string left_str = print_node(*node.children.front());
-                if (node.children.front()->kind == Kind::keep) {
-                    left_str = "(" + left_str + ")";
-                }
-                return left_str + "-" + print_subtract_right(*node.children.back());
-            }
+            case Kind::subtract:
+                return print_subtract_left(*node.children.front()) + "-" +
+                       print_subtract_right(*node.children.back());
             case Kind::repeat: {
                 const Node& child = *node.children.front();
                 if (child.kind == Kind::die) {

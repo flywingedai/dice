@@ -455,7 +455,11 @@ void test_strings(Parse parse, Save save) {
     round_trip("(4d6k2)-d4", "(4d6k2)-1d4");
     round_trip("2d12-(d4+3)", "2d12-(1d4+3)");
     round_trip("(4d6kh3)-1", "(4d6kh3)-1");
-    round_trip("1d6+(4d6k2)-4", "1d6+(4d6k2)-4");
+    round_trip("1d6+(4d6k2)-4", "(1d6+4d6k2)-4");
+    round_trip("1d6+((4d6k2)-4)", "1d6+((4d6k2)-4)");
+    round_trip("(d6>=4)-d2", "(1d6>=4)-1d2");
+    round_trip("d6+(d4-d2)", "1d6+(1d4-1d2)");
+    round_trip("(d6+4d6k2)-d4", "(1d6+4d6k2)-1d4");
     round_trip("3(1d6>=4)", "3(1d6>=4)");
     round_trip("(1d6>=4)+1", "(1d6>=4)+1");
     round_trip("1d6+(1d6>=4)", "1d6+(1d6>=4)");
@@ -465,7 +469,7 @@ void test_strings(Parse parse, Save save) {
     round_trip("1d20+5>=13", "(1d20+5)>=13");
     round_trip("(1d20+5)>=13", "(1d20+5)>=13");
     round_trip("2d6-1>=10", "(2d6-1)>=10");
-    round_trip("1d6+2-1>=6", "(1d6+2-1)>=6");
+    round_trip("1d6+2-1>=6", "((1d6+2)-1)>=6");
     round_trip("1d6==6", "1d6==6");
     round_trip("1d6[3,5]", "1d6[3,5]");
     round_trip(" 1d6 [ 3 , 5 ] ", "1d6[3,5]");
@@ -506,7 +510,7 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip("2d6*-3", "2d6*-3");
     round_trip("d6*d4", "1d6*1d4");
-    round_trip("d6-2*3", "1d6-6");
+    round_trip("d6-2*3", "1d6-2*3");
     round_trip("(d6>=4)*2", "(1d6>=4)*2");
     round_trip("2147483647*(d2*(0))", "2147483647*(1d2*0)");
     round_trip("2d6*3!>=20", "(2d6*3)!>=20");
@@ -737,6 +741,17 @@ void test_strings(Parse parse, Save save) {
            "-1-1073741824*-2 folds to INT_MAX");
     expect_subtraction_error("0-1073741824*-2");
     expect_subtraction_error("0--2147483648");
+    expect(parse("d{-1:1}--2147483648").median() == std::numeric_limits<int>::max(),
+           "d{-1:1}--2147483648 folds to INT_MAX");
+    expect_subtraction_error("d{2147483647:1}--1");
+    bool int_min_sub_roll = false;
+    try {
+        std::mt19937_64 rng{9};
+        (void)parse("d{2147483647:1}--1").roll(rng);
+    } catch (const dice::Error&) {
+        int_min_sub_roll = true;
+    }
+    expect(int_min_sub_roll, "d{2147483647:1}--1 roll throws");
     expect_throw("d{}", "empty weighted die throws");
     expect_throw("d{1:0}", "zero weight throws");
     expect_throw("d{1:-1}", "negative weight throws");
