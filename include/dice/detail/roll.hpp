@@ -962,13 +962,19 @@ private:
         return dist;
     }
 
-    static void collect_sum(const Node& node, std::vector<const Node*>& parts) {
+    static void collect_sum_left_spine(const Node& node, std::vector<const Node*>& parts) {
         if (node.kind != Kind::sum) {
             parts.push_back(&node);
             return;
         }
-        for (const auto& child : node.children) {
-            collect_sum(*child, parts);
+        const Node& left = *node.children.front();
+        if (left.kind == Kind::sum) {
+            collect_sum_left_spine(left, parts);
+        } else {
+            parts.push_back(&left);
+        }
+        for (std::size_t i = 1; i < node.children.size(); ++i) {
+            parts.push_back(node.children[i].get());
         }
     }
 
@@ -978,7 +984,7 @@ private:
                 return true;
             case Kind::sum: {
                 std::vector<const Node*> parts;
-                collect_sum(node, parts);
+                collect_sum_left_spine(node, parts);
                 return !parts.empty() && prints_with_trailing_keep_suffix(*parts.back());
             }
             case Kind::subtract:
@@ -1000,7 +1006,7 @@ private:
     }
 
     static bool sum_summand_needs_parens(const Node& node) {
-        return node.kind == Kind::condition;
+        return node.kind == Kind::condition || node.kind == Kind::sum;
     }
 
     static std::string print_subtract_left(const Node& node) {
@@ -1024,6 +1030,11 @@ private:
         std::ostringstream out;
         if (consecutive) {
             out << (node.keep_high ? "kh" : "kl") << node.ranks.size();
+            return out.str();
+        }
+        // `klN` alone means keep the lowest N dice; use `klN-N` for a single low rank above 1.
+        if (!node.keep_high && node.ranks.size() == 1 && node.ranks.front() > 1) {
+            out << "kl" << node.ranks.front() << '-' << node.ranks.front();
             return out.str();
         }
         out << (node.keep_high ? "k" : "kl");
@@ -1059,7 +1070,7 @@ private:
                 return std::to_string(node.value);
             case Kind::sum: {
                 std::vector<const Node*> parts;
-                collect_sum(node, parts);
+                collect_sum_left_spine(node, parts);
                 std::string out;
                 for (std::size_t i = 0; i < parts.size(); ++i) {
                     const Node& child = *parts[i];
@@ -1113,7 +1124,8 @@ private:
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
                 const bool wrap = child.kind == Kind::sum || child.kind == Kind::subtract ||
-                                  child.kind == Kind::multiply || child.kind == Kind::divide ||
+                                  child.kind == Kind::condition || child.kind == Kind::multiply ||
+                                  child.kind == Kind::divide ||
                                   (child.kind == Kind::repeat &&
                                    !is_die_kind(child.children.front()->kind));
                 if (wrap) {
