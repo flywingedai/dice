@@ -142,6 +142,15 @@ inline unsigned long long unsigned_abs(long long value) {
     return static_cast<unsigned long long>(value < 0 ? -value : value);
 }
 
+inline int explode_step_total(int pending, int roll) {
+    const long long total =
+        static_cast<long long>(pending) + static_cast<long long>(roll);
+    if (total < std::numeric_limits<int>::min() || total > std::numeric_limits<int>::max()) {
+        throw Error("exploded total does not fit in int");
+    }
+    return static_cast<int>(total);
+}
+
 inline int divide_total(int dividend, int divisor, RoundMode mode) {
     if (divisor == 0) {
         throw Error("division by zero");
@@ -607,30 +616,13 @@ private:
     };
 
     static Odds build_odds(const Node& node) {
-        return checked_odds(std::move(build_odds_meta(node).dist));
+        return build_odds_meta(node).dist;
     }
 
     static bool divisor_certified_positive(const Node& node) {
-        if (node.kind != Kind::explode || node.count >= 0) {
-            return false;
-        }
-        const Node& child = *node.children.front();
-        if (child.kind == Kind::die) {
-            return child.sides >= 1;
-        }
-        if (child.kind == Kind::weighted) {
-            if (child.faces.empty()) {
-                return false;
-            }
-            for (const auto& [face, weight] : child.faces) {
-                (void)weight;
-                if (face < 1) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return false;
+        return node.kind == Kind::explode && node.count < 0 &&
+               node.children.front()->kind == Kind::die &&
+               node.children.front()->sides >= 1;
     }
 
     static void validate_divisor(const OddsBuild& build, const Node& node) {
@@ -817,7 +809,7 @@ private:
             Odds next_exploding = make_odds();
             for (const auto& pending : exploding.entries()) {
                 for (const auto& roll : inner.entries()) {
-                    const int total = pending.data + roll.data;
+                    const int total = explode_step_total(pending.data, roll.data);
                     if (matches(cond, roll.data, threshold, 0)) {
                         add_scaled(next_exploding, total, pending.weight, roll.weight);
                     } else {
@@ -1272,7 +1264,7 @@ private:
                 int explosions = 0;
                 while (true) {
                     Outcome part = evaluate(*node.children.front(), rng);
-                    outcome.total += part.total;
+                    outcome.total = explode_step_total(outcome.total, part.total);
                     collect_dice(part, outcome.dice);
                     const bool triggered =
                         matches(node.cond, part.total, node.value, node.range_hi);

@@ -465,6 +465,9 @@ int main(int argc, char** argv) {
     expect(run_dice("odds 'd6/(d4>=1)'", out, err) == 0, "always-true condition divisor succeeds");
     expect(run_dice("odds 'd6/(d6!==6)'", out, err) == 0, "positive unlimited explode divisor succeeds");
     expect(run_dice("odds 'd6/(d4-4)'", out, err) == 1, "composed divisor with literal zero exits 1");
+    expect(run_dice("odds '1d{1:1,2147483647:1}!==2147483647'", out, err) == 1,
+           "weighted explode overflow exits 1");
+    expect(!err.empty(), "weighted explode overflow writes stderr");
     expect(run_dice("odds 'd6/(d4-3)'", out, err) == 1, "subtracted divisor that can be zero exits 1");
     expect(run_dice("mode float", out, err) == 0, "switch float mode for divisor validation");
     expect(run_dice("odds 'd6/(d1000!==1000-3001)'", out, err) == 1,

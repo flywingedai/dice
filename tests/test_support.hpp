@@ -463,6 +463,10 @@ void test_backend(const char* suite_name) {
                 .odds();
         }),
                "INT_MIN / -1 reports unrepresentable quotient");
+        expect(throws_error([&] {
+            (void)Roll::weighted({{1, 1}, {2147483647, 1}}).explode_eq(2147483647).odds();
+        }),
+               "weighted explode sum overflow throws in odds");
     }
 
     {
@@ -838,6 +842,7 @@ void test_strings(Parse parse, Save save) {
     expect_divisor_reject_before_roll("d6/(d6>=4)");
     expect_divisor_reject_before_roll("d6/(d6/d4)");
     expect_divisor_reject_before_roll("d6/(d6+-6)");
+    expect_division_error("1d{1:1,2147483647:1}!==2147483647");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
