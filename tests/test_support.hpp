@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dice/detail/hooks.hpp"
 #include "dice/error.hpp"
 
 #include <algorithm>
@@ -135,6 +136,36 @@ void test_backend(const char* suite_name) {
         const int sampled = scaled.sample(sample_rng);
         expect(sampled >= 6 && sampled <= 36 && sampled % 3 == 0, "2d6*3 sample is scaled");
         expect(near((scaled >= 21).mean(), scaled.at_least(21)), "condition sees scaled totals");
+    }
+
+    {
+        const Roll product = Roll::die(6).multiply(Roll::die(4));
+        const auto dist = product.odds();
+        expect(dice::detail::weight_to_long_double(dist.total()) == 24.0L,
+               "d6*d4 total weight is 24");
+        expect(mass_of(dist, 6) == mass_of(dist, 1) + mass_of(dist, 1) + mass_of(dist, 1),
+               "d6*d4 weight at 6 is 3");
+        expect(mass_of(dist, 24) == mass_of(dist, 1), "d6*d4 weight at 24 is 1");
+
+        const Roll grouped = (2 * Roll::die(12) + 3).multiply(Roll::die(4));
+        expect(grouped.odds().size() > 0, "(2d12+3)*d4 odds are finite");
+        const Roll precedence = Roll::die(6) + Roll::die(4).multiply(Roll::die(8));
+        expect(near(precedence.mean(),
+                       Roll::die(6).mean() + Roll::die(4).multiply(Roll::die(8)).mean()),
+               "d6+d4*d8 respects multiply precedence");
+
+        std::mt19937_64 rng{99};
+        const auto outcome = product.roll(rng);
+        expect(outcome.dice.size() == 2, "d6*d4 records two faces");
+        expect(outcome.total == outcome.dice[0] * outcome.dice[1], "d6*d4 total is the product");
+        expect(outcome.children.size() == 2, "expression multiply keeps both operands");
+        expect(outcome.children[0].total * outcome.children[1].total == outcome.total,
+               "expression multiply child totals match");
+
+        const Roll scaled = (2 * Roll::die(6)).multiply(3);
+        expect(scaled.odds().size() == 11, "2d6*3 still scales by constant");
+        expect((2 * Roll::die(6)).multiply(Roll::die(6)).odds().size() > 11,
+               "2d6*1d6 multiplies independent rolls");
     }
 
     {
@@ -427,6 +458,14 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6*3>=20", "(2d6*3)>=20");
     round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip("2d6*-3", "2d6*-3");
+    round_trip("d6*d4", "1d6*1d4");
+    round_trip("d6-2*3", "1d6-6");
+    round_trip("(d6>=4)*2", "(1d6>=4)*2");
+    round_trip("2147483647*(d2*(0))", "2147483647*(1d2*0)");
+    round_trip("2d6*3!>=20", "(2d6*3)!>=20");
+    round_trip(" (2d12+3) * d4 ", "(2d12+3)*1d4");
+    round_trip("d6+d4*d8", "1d6+1d4*1d8");
+    round_trip("d6*d4>=20", "(1d6*1d4)>=20");
     round_trip("2d20kh1>=15", "2d20kh1>=15");
     round_trip("d{1:1,6:2}", "1d{1:1,6:2}");
     round_trip("  d { 1 : 1 , 6 : 2 }  ", "1d{1:1,6:2}");
@@ -530,6 +569,35 @@ void test_strings(Parse parse, Save save) {
     expect(parse("2d{1:1,6:2}kh1").odds().size() > 0, "parsed weighted keep odds");
     expect(parse("d{1:1,6:2}!>=6").odds().size() > 0, "parsed weighted explode odds");
     expect(near(parse("d{1:1,6:2}*2").mean(), 26.0L / 3.0L), "parsed weighted multiply mean");
+    expect(dice::detail::weight_to_long_double(parse("d6*d4").odds().total()) == 24.0L,
+           "parsed d6*d4 total weight is 24");
+    expect(near(parse("d6*d4").mean(), 8.75L), "parsed d6*d4 mean");
+    expect(near(parse("(2d12+3)*d4").mean(), parse("(2d12+3)").mean() * parse("d4").mean()),
+           "parsed grouped expression multiply mean");
+    expect(near(parse("d6+2*3").mean(), parse("d6").mean() + 6.0L), "parsed d6+2*3 binds multiply first");
+    expect(near(parse("d6-2*3").mean(), parse("d6").mean() - 6.0L),
+           "parsed d6-2*3 binds multiply before subtraction");
+    expect(save(parse("2147483647*(d2*(0))")) == "2147483647*(1d2*0)",
+           "constant product re-saves with grouping");
+    expect(save(parse(save(parse("2147483647*(d2*(0))")))) == "2147483647*(1d2*0)",
+           "zero-folded product save is stable");
+    expect(dice::detail::weight_to_long_double(parse("d6*(0)").odds().total()) == 6.0L,
+           "d6*(0) keeps the die mass on zero");
+    expect(dice::detail::weight_to_long_double(parse("0*d6").odds().total()) == 6.0L,
+           "0*d6 keeps the die mass on zero");
+    expect(save(parse("d6*(0)")) == "1d6*0",
+           "d6*(0) saves as scaled zero multiply");
+    expect(dice::detail::weight_to_long_double(parse(save(parse("d6*(0)"))).odds().total()) == 6.0L,
+           "saved d6*0 keeps full zero weight");
+    bool zero_times_overflow = false;
+    try {
+        (void)parse("0*(2147483647*d2)").odds();
+    } catch (const dice::Error&) {
+        zero_times_overflow = true;
+    }
+    expect(zero_times_overflow, "zero times overflowing inner product still errors");
+    expect(near(parse("d6*d4>=20").mean(), parse("d6*d4").at_least(20)),
+           "parsed d6*d4>=20 checks the product");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
@@ -576,7 +644,37 @@ void test_strings(Parse parse, Save save) {
     expect_throw("2d6*2147483648", "multiplier above INT_MAX throws");
     expect_throw("2d6*-2147483649", "multiplier below INT_MIN throws");
     expect_throw("2d6*", "missing multiplier throws");
-    expect_throw("2d6*1d6", "non-constant multiplier throws");
+    expect_throw("d6-d4", "die subtraction still throws");
+    expect_throw("d6-2*d4", "subtracting a die product throws");
+
+    {
+        const auto dist = parse("1d46*1d46").odds();
+        expect(dist.size() == 683, "d46*d46 has 683 distinct totals");
+        expect(dice::detail::weight_to_long_double(dist.total()) == 2116.0L,
+               "d46*d46 total weight is 2116");
+    }
+
+    bool oversized_product = false;
+    try {
+        (void)parse("1d100*1d100").odds();
+    } catch (const dice::Error&) {
+        oversized_product = true;
+    }
+    expect(oversized_product, "oversized distinct product odds throw");
+
+    auto expect_subtraction_error = [&](const char* input) {
+        bool threw = false;
+        try {
+            (void)parse(input).odds();
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, input);
+    };
+    expect(parse("-1-1073741824*-2").median() == std::numeric_limits<int>::max(),
+           "-1-1073741824*-2 folds to INT_MAX");
+    expect_subtraction_error("0-1073741824*-2");
+    expect_subtraction_error("0--2147483648");
     expect_throw("d{}", "empty weighted die throws");
     expect_throw("d{1:0}", "zero weight throws");
     expect_throw("d{1:-1}", "negative weight throws");

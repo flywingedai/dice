@@ -5,6 +5,7 @@
 
 #include <cctype>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -94,14 +95,18 @@ private:
                 left = left + parse_product();
                 continue;
             }
-            if (!std::isdigit(static_cast<unsigned char>(peek()))) {
+            if (peek() == 'd') {
                 throw Error("only constant subtraction is supported");
             }
-            const int value = parse_int();
-            if (peek() == 'd' || peek() == '(') {
+            if (!std::isdigit(static_cast<unsigned char>(peek())) && peek() != '-' &&
+                peek() != '(') {
                 throw Error("only constant subtraction is supported");
             }
-            left = left - value;
+            const std::optional<int> value = constant_value(*parse_product().node_);
+            if (!value) {
+                throw Error("only constant subtraction is supported");
+            }
+            left = Roll::subtract_constant(left, *value);
         }
         return parse_condition(left);
     }
@@ -110,7 +115,23 @@ private:
         Roll left = parse_term();
         bool scaled = false;
         while (consume('*')) {
-            left = left.multiply(parse_signed_int());
+            if (peek() == 'd' || peek() == '(') {
+                left = left.multiply(parse_term());
+            } else if (peek() == '-') {
+                left = left.multiply(parse_signed_int());
+            } else if (std::isdigit(static_cast<unsigned char>(peek()))) {
+                const std::size_t save = pos_;
+                parse_int();
+                if (peek() == 'd' || peek() == '(') {
+                    pos_ = save;
+                    left = left.multiply(parse_term());
+                } else {
+                    pos_ = save;
+                    left = left.multiply(parse_signed_int());
+                }
+            } else {
+                throw Error("expected multiplier in roll string");
+            }
             scaled = true;
         }
         if (!scaled) {

@@ -311,6 +311,63 @@ int main(int argc, char** argv) {
     expect(out.find("\"value\": 1, \"weight\": 33") != std::string::npos,
            "1d6+1d6>=4 counts hits of the sum");
     expect(out.find("\"value\": 2,") == std::string::npos, "1d6+1d6>=4 is a 0/1 check");
+    expect(run_dice("odds 'd6-2*3'", out, err) == 0, "odds d6-2*3 succeeds");
+    expect(out.find("\"expression\": \"1d6-6\"") != std::string::npos,
+           "d6-2*3 binds multiply before subtraction");
+    expect(run_dice("odds '(d6>=4)*2'", out, err) == 0, "odds conditioned scale succeeds");
+    expect(out.find("\"expression\": \"(1d6>=4)*2\"") != std::string::npos,
+           "conditioned scale saves with parentheses");
+    expect(run_dice("odds '(1d6>=4)*2'", out, err) == 0 && json_expression(out) == "(1d6>=4)*2",
+           "conditioned scale re-parses from saved form");
+    expect(run_dice("odds 'd6*(0)'", out, err) == 0, "d6*(0) succeeds");
+    expect(out.find("\"total\": 6") != std::string::npos, "d6*(0) keeps full die mass");
+    expect(run_dice("odds '0*d6'", out, err) == 0, "0*d6 succeeds");
+    expect(out.find("\"total\": 6") != std::string::npos, "0*d6 keeps full die mass");
+    expect(run_dice("odds '1d6*0'", out, err) == 0 && out.find("\"total\": 6") != std::string::npos,
+           "scaled d6*0 matches expression zero weight");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
+               out.find("\"total\": 6") != std::string::npos,
+           "saved d6*0 re-parses with full zero weight");
+    expect(run_dice("odds '2147483647*(d2*(0))'", out, err) == 0,
+           "grouped zero product odds succeeds");
+    expect(run_dice("odds '0*(2147483647*d2)'", out, err) == 1,
+           "zero times overflowing inner product exits 1");
+    expect(run_dice("odds '2147483647*(d2*(0))'", out, err) == 0,
+           "grouped zero product saves with grouping");
+    expect(json_expression(out) == "2147483647*(1d2*0)",
+           "grouped zero product expression");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
+               json_expression(out) == "2147483647*(1d2*0)",
+           "grouped zero product re-parses from saved form");
+    expect(run_dice("odds '2d6*3!>=20'", out, err) == 0, "odds explode after scale succeeds");
+    expect(out.find("\"expression\": \"(2d6*3)!>=20\"") != std::string::npos,
+           "explode after scale keeps parentheses");
+    expect(run_dice("odds '1d46*1d46'", out, err) == 0, "d46 product odds succeeds");
+    expect(out.find("\"total\": 2116") != std::string::npos, "d46*d46 total weight is 2116");
+    expect(run_dice("odds '1d100*1d100'", out, err) == 1, "oversized distinct product exits 1");
+    expect(!err.empty(), "oversized distinct product writes stderr");
+    expect(run_dice("odds '-1-1073741824*-2'", out, err) == 0,
+           "widened constant subtraction succeeds");
+    expect(out.find("\"value\": 2147483647, \"weight\": 1") != std::string::npos,
+           "widened subtraction reaches INT_MAX");
+    expect(run_dice("odds '0-1073741824*-2'", out, err) == 1, "overflowing subtraction exits 1");
+    expect(run_dice("odds '0--2147483648'", out, err) == 1, "INT_MIN subtrahend overflow exits 1");
+    expect(run_dice("odds 'd6*d4'", out, err) == 0, "odds d6*d4 succeeds");
+    expect(out.find("\"expression\": \"1d6*1d4\"") != std::string::npos,
+           "odds json reports expression multiply");
+    expect(out.find("\"total\": 24") != std::string::npos, "d6*d4 total weight is 24");
+    expect(out.find("\"value\": 6, \"weight\": 3") != std::string::npos, "d6*d4 weight at 6 is 3");
+    expect(out.find("\"value\": 24, \"weight\": 1") != std::string::npos, "d6*d4 weight at 24 is 1");
+    expect(run_dice("odds '(2d12+3)*d4'", out, err) == 0, "odds grouped expression multiply succeeds");
+    expect(out.find("\"expression\": \"(2d12+3)*1d4\"") != std::string::npos,
+           "odds json reports grouped expression multiply");
+    expect(run_dice("analyze 'd6*d4'", out, err) == 0, "analyze d6*d4 succeeds");
+    expect(out.find("\"expression\": \"1d6*1d4\"") != std::string::npos,
+           "analyze json reports expression multiply");
+    expect(out.find("\"mean\": 8.75") != std::string::npos, "d6*d4 analyze mean is 8.75");
+    expect(run_dice("roll 'd6*d4'", out, err) == 0, "roll d6*d4 succeeds");
+    expect(out.rfind("dice ", 0) == 0, "expression multiply roll prints faces");
+    expect(out.find("\ntotal ") != std::string::npos, "expression multiply roll prints total");
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");
