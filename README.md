@@ -55,58 +55,35 @@ dice odds '1d6[3,5]'
 
 ## Notation
 
-Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects `d(6)`. `d{1:1,6:2}` is one weighted die with those `{face:weight}` pairs. `3d{1:1,6:2}` sums three copies. Save writes faces in ascending order and combines duplicate faces.
+Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects `d(6)`. `d{1:1,6:2}` is one weighted die with `{face:weight}` pairs. `3d{1:1,6:2}` sums three copies. Save writes faces in ascending order and combines duplicate faces.
 
-| Expression | Meaning |
+| Feature | Examples |
 | --- | --- |
-| `d{1:1,6:2}` | Weighted die; face 6 has twice the mass of face 1 |
-| `3d{1:1,6:2}` | Sum three weighted dice |
-| `2d6+2` | Sum independent rolls and constants |
-| `2d6-1` | Subtract a constant |
-| `d6-d4` | Subtract one independent roll from another |
-| `2d12-(d4+3)` | Subtract a grouped total |
-| `2d6*3` | Multiply the total by a constant |
-| `(1d6+1d8)*2` | Multiply a grouped total |
-| `d6*d4` | Multiply two independent rolls |
-| `(2d12+3)*d4` | Multiply a grouped total by a die |
-| `2d6*3>=20` | Check the multiplied total |
-| `d6*d4>=20` | Check the product of two rolls |
-| `d6/d4` | Divide one independent total by another; `/` rounds down |
-| `d6/^4` | Divide and round up |
-| `d6/~d4` | Divide and round to nearest, halves away from zero |
-| `(2d12+3)/4` | Divide a grouped total; `12/5*2` is `4` |
-| `d6/(d4-1)` | Rejects any divisor that can be zero |
-| `d{1:1,6:2}>=6` | Check a weighted die |
-| `2d{1:1,6:2}kh1` | Keep the highest of two weighted dice |
-| `1d6+1d8+2` | Mixed pool |
-| `3d6>=10` | Check the sum; result is `0` or `1` |
-| `1d20+5>=13` | Check the additive total |
-| `2d6-1>=10` | Check the subtracted total |
-| `1d6==6` | Also `<=`, `>`, `<`, `!=` |
-| `1d6[3,5]` | Check the total is in `[3, 5]` |
-| `2d6[8,10]` | Check the sum is in `[8, 10]` |
-| `1d20+5[13,18]` | Check the additive total |
-| `3(1d6[4,6])` | Count range successes |
-| `1d6[3,3]` | Same check as `1d6==3` |
-| `3(1d6>=4)` | Count successes |
-| `(1d6>=4)+1` | Add 1 to a success check |
-| `1d6+(1d6>=4)` | Add a die to a success check |
-| `2d20kh1` | Keep the highest of two d20s |
-| `2d20kl1` | Keep the lowest |
-| `3d20k2` | Keep the second-highest |
-| `4d6k2,3` | Keep those ranks |
-| `4d6k2-4` | Keep highest ranks 2, 3, and 4 |
-| `4d6kh2-4` | Same as `4d6k2-4` |
-| `4d6kl2-4` | Keep lowest ranks 2, 3, and 4 |
-| `6d6k2-4,6` | Keep ranks 2, 3, 4, and 6 |
-| `(4d6k2)-4` | Subtract 4 after keep |
-| `(2d6)!>=10` | Reroll and add while the latest `2d6` is at least 10 |
-| `1d6!==6` | Reroll and add while the latest `1d6` equals 6 |
-| `(2d6)!3>=10` | Explode at most 3 times |
+| Standard dice | `d6`, `3d6` |
+| Weighted dice | `d{1:1,6:2}`, `3d{1:1,6:2}`, `2d{1:1,6:2}kh1`, `d{1:1,6:2}>=6` |
+| Add and subtract | `2d6+2`, `2d6-1`, `d6-d4`, `2d12-(d4+3)`, `1d6+1d8+2` |
+| Multiply and divide | `2d6*3`, `d6*d4`, `(1d6+1d8)*2`, `(2d12+3)*d4`, `2d6*3>=20`, `d6/d4`, `d6/^4`, `d6/~d4`, `(2d12+3)/4` |
+| Grouping and repeats | `3(1d6>=4)`, `3(1d6[4,6])`, `(1d6>=4)+1`, `1d6+(1d6>=4)` |
+| Comparisons | `3d6>=10`, `1d20+5>=13`, `2d6-1>=10`, `1d6==6`, `1d6!=6` (`<=`, `>`, `<` too) |
+| Inclusive ranges | `1d6[3,5]`, `2d6[8,10]`, `1d20+5[13,18]`, `1d6[3,3]` (same as `1d6==3`) |
+| Keep ranks | `2d20kh1`, `2d20kl1`, `3d20k2`, `4d6k2,3`, `4d6k2-4`, `4d6kh2-4`, `4d6kl2-4`, `6d6k2-4,6`, `(4d6k2)-4` |
+| Exploding | `(2d6)!>=10`, `(2d6)!3>=10`, `1d6!==6`, `1d6!3==6` |
 
-Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*`, `/`, `/^`, and `/~` bind tighter than `+` and `-`. Comparisons and range conditions bind last, so `1d20+5>=13` and `1d20+5[13,18]` check the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison or range when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, `1d6+(1d6>=4)`, and `3(1d6[4,6])`. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected, and `1d6+1d6>=4` checks the sum of both dice. Keep-rank spans use `-` inside the keep suffix, so subtract after keep with parentheses, as in `(4d6k2)-4`. Division rejects any divisor that can be zero; if a divisor cannot be validated within the same odds and explode limits, `roll`, `odds`, and `analyze` report `cannot validate divisor for division` instead of guessing.
+### Evaluation
 
-A condition still prints the faces that were rolled. The total is `0` or `1`.
+Parentheses group subexpressions. Keep (`k`, `kh`, `kl`) and explode (`!`) attach to a dice term—the die, count, weighted block, or parenthesized inner roll—not to a bare `+`/`-` chain.
+
+Precedence, tightest first: parentheses and dice terms; `*`, `/`, `/^`, and `/~` (left-associative); `+` and `-` (left-associative); comparisons (`==`, `!=`, `<=`, `>=`, `>`, `<`) and inclusive ranges (`[lo,hi]`). So `d6+d4*d8` is `d6+(d4*d8)`, `d6/d4*d8` is `(d6/d4)*d8`, and `12/5*2` is `4` because each division rounds before the next step. `/` floors, `/^` ceils, and `/~` rounds to nearest with halves away from zero, including on negative quotients (`-5/2` is `-3`, `-5/^2` is `-2`).
+
+A comparison or range applies to the full additive expression on its left: `1d20+5>=13`, `1d20+5[13,18]`, and `2d6-1>=10` test the combined total. To use a check inside arithmetic, parenthesize it: `3(1d6>=4)` counts successes. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected. `d6+d6>=4` (saved as `(1d6+1d6)>=4`) checks whether both dice sum to at least 4; `d6+(d6>=4)` adds one die to a `0`/`1` success term. Keep-rank spans use `-` inside the keep suffix (`4d6k2-4` keeps ranks 2–4), so subtract after keep with parentheses: `(4d6k2)-4`.
+
+Constant multiply and divide scale totals (`2d6*3` totals are multiples of 3). Explode after scaling binds to the whole multiply/divide chain, as in `2d6*3/2!>=20` (saved as `((2d6*3)/2)!>=20`).
+
+`!=` is a not-equal check (`1d6!=6` is `0` or `1`). `!==` is unlimited explode on equals (`1d6!==6` matches exploding while the latest roll is 6).
+
+Division rejects any divisor that can be zero (`d6/(d4-1)`, `d6/(d6>=4)`). Unlimited explode inside a divisor is truncated at the same odds-table limits as standalone explode; if that truncated table might hide a zero outcome, `roll`, `odds`, and `analyze` report `cannot validate divisor for division` instead of guessing.
+
+A condition still prints every face rolled; the total is `0` or `1`.
 
 ```bash
 dice roll '3d6>=10'
@@ -114,7 +91,7 @@ dice roll '3d6>=10'
 # total 1
 ```
 
-Explode without a count stops when the odds table reaches the software size cap: 800 entries in `int` mode, 2000 in `float` mode. Unlimited explode is rejected when every inner outcome matches the condition. An explicit max still works, such as `1d1!3>=1`.
+Explode without a count stops when the odds table hits the software size cap (800 outcomes in `int` mode, 2000 in `float` mode). Unlimited explode throws when every inner outcome still matches the condition (`1d1!>=1`); an explicit cap still works (`1d1!3>=1`).
 
 ## Limits
 
