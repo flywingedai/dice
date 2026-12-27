@@ -928,6 +928,32 @@ void test_strings(Parse parse, Save save) {
         int_min_sub_roll = true;
     }
     expect(int_min_sub_roll, "d{2147483647:1}--1 roll throws");
+
+    auto expect_addition_error = [&](const char* input) {
+        bool threw = false;
+        try {
+            (void)parse(input).odds();
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, input);
+    };
+    expect(parse("2147483646+1").median() == std::numeric_limits<int>::max(),
+           "2147483646+1 reaches INT_MAX");
+    expect(parse("2147483647+0").median() == std::numeric_limits<int>::max(),
+           "2147483647+0 stays at INT_MAX");
+    expect_addition_error("2147483647+1");
+    expect_addition_error("-2147483648+-1");
+    expect_addition_error("2d{2147483647:1}");
+    expect_addition_error("2d{2147483647:1}kh2");
+    bool add_overflow_roll = false;
+    try {
+        std::mt19937_64 rng{10};
+        (void)parse("2147483647+1").roll(rng);
+    } catch (const dice::Error&) {
+        add_overflow_roll = true;
+    }
+    expect(add_overflow_roll, "2147483647+1 roll throws");
     expect_throw("d{}", "empty weighted die throws");
     expect_throw("d{1:0}", "zero weight throws");
     expect_throw("d{1:-1}", "negative weight throws");

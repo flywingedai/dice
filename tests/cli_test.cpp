@@ -360,6 +360,20 @@ int main(int argc, char** argv) {
            "overflowing die subtraction exits 1");
     expect(run_dice("roll 'd{2147483647:1}--1'", out, err) == 1,
            "overflowing die subtraction roll exits 1");
+    expect(run_dice("odds '2147483646+1'", out, err) == 0,
+           "in-range sum at INT_MAX succeeds");
+    expect(out.find("\"value\": 2147483647, \"weight\": 1") != std::string::npos,
+           "2147483646+1 reaches INT_MAX");
+    expect(run_dice("odds '2147483647+1'", out, err) == 1, "overflowing sum odds exits 1");
+    expect(!err.empty(), "overflowing sum odds writes stderr");
+    expect(run_dice("roll '2147483647+1'", out, err) == 1, "overflowing sum roll exits 1");
+    expect(!err.empty(), "overflowing sum roll writes stderr");
+    expect(run_dice("odds '-2147483648+-1'", out, err) == 1,
+           "INT_MIN addition underflow odds exits 1");
+    expect(run_dice("odds '2d{2147483647:1}'", out, err) == 1,
+           "repeat sum overflow odds exits 1");
+    expect(run_dice("roll '2d{2147483647:1}'", out, err) == 1,
+           "repeat sum overflow roll exits 1");
     expect(run_dice("odds '(d6>=4)-d2'", out, err) == 0 && json_expression(out) == "(1d6>=4)-1d2",
            "condition minus die saves grouped");
     expect(run_dice("odds 'd6+(d4-d2)'", out, err) == 0 &&

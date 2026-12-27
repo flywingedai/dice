@@ -142,14 +142,7 @@ inline unsigned long long unsigned_abs(long long value) {
     return static_cast<unsigned long long>(value < 0 ? -value : value);
 }
 
-inline int explode_step_total(int pending, int roll) {
-    const long long total =
-        static_cast<long long>(pending) + static_cast<long long>(roll);
-    if (total < std::numeric_limits<int>::min() || total > std::numeric_limits<int>::max()) {
-        throw Error("exploded total does not fit in int");
-    }
-    return static_cast<int>(total);
-}
+inline int explode_step_total(int pending, int roll) { return add_total(pending, roll); }
 
 inline int divide_total(int dividend, int divisor, RoundMode mode) {
     if (divisor == 0) {
@@ -937,7 +930,7 @@ private:
         }
         int total = 0;
         for (int rank : ranks) {
-            total += values[static_cast<std::size_t>(rank - 1)];
+            total = add_total(total, values[static_cast<std::size_t>(rank - 1)]);
         }
         return total;
     }
@@ -1208,7 +1201,7 @@ private:
             case Kind::sum:
                 for (const auto& child : node.children) {
                     Outcome part = evaluate(*child, rng);
-                    outcome.total += part.total;
+                    outcome.total = add_total(outcome.total, part.total);
                     collect_dice(part, outcome.dice);
                     outcome.children.push_back(std::move(part));
                 }
@@ -1227,7 +1220,7 @@ private:
             case Kind::repeat:
                 for (int i = 0; i < node.count; ++i) {
                     Outcome part = evaluate(*node.children.front(), rng);
-                    outcome.total += part.total;
+                    outcome.total = add_total(outcome.total, part.total);
                     collect_dice(part, outcome.dice);
                     outcome.children.push_back(std::move(part));
                 }
