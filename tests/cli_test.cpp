@@ -20,6 +20,20 @@ std::string read_file(const fs::path& path) {
     return out.str();
 }
 
+std::string json_expression(const std::string& json) {
+    const std::string key = "\"expression\": \"";
+    const auto start = json.find(key);
+    if (start == std::string::npos) {
+        return {};
+    }
+    const auto from = start + key.size();
+    const auto end = json.find('"', from);
+    if (end == std::string::npos) {
+        return {};
+    }
+    return json.substr(from, end - from);
+}
+
 int run_dice_env(const std::string& env, const std::string& args, std::string& out,
                  std::string& err) {
     const fs::path out_path = g_config / "stdout.txt";
@@ -207,6 +221,39 @@ int main(int argc, char** argv) {
            "1d6+2-1>=6 counts misses of the mixed total");
     expect(out.find("\"value\": 1, \"weight\": 2") != std::string::npos,
            "1d6+2-1>=6 counts hits of the mixed total");
+    expect(run_dice("odds '(1d6>=4)+1'", out, err) == 0, "odds conditioned summand plus one succeeds");
+    expect(json_expression(out) == "(1d6>=4)+1", "odds json reports parenthesized conditioned summand");
+    expect(out.find("\"value\": 1, \"weight\": 1") != std::string::npos,
+           "(1d6>=4)+1 includes 1");
+    expect(out.find("\"value\": 2, \"weight\": 1") != std::string::npos,
+           "(1d6>=4)+1 includes 2");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
+               json_expression(out) == "(1d6>=4)+1",
+           "saved (1d6>=4)+1 re-parses as itself");
+    expect(run_dice("odds '1d6+(1d6>=4)'", out, err) == 0, "odds die plus conditioned summand succeeds");
+    expect(json_expression(out) == "1d6+(1d6>=4)",
+           "odds json reports die plus parenthesized condition");
+    expect(out.find("\"value\": 1, \"weight\": 1") != std::string::npos,
+           "1d6+(1d6>=4) includes 1");
+    expect(out.find("\"value\": 7, \"weight\": 1") != std::string::npos,
+           "1d6+(1d6>=4) includes 7");
+    expect(out.find("\"value\": 0,") == std::string::npos, "1d6+(1d6>=4) keeps the 1..7 distribution");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
+               json_expression(out) == "1d6+(1d6>=4)" &&
+               out.find("\"value\": 1, \"weight\": 1") != std::string::npos &&
+               out.find("\"value\": 7, \"weight\": 1") != std::string::npos &&
+               out.find("\"value\": 0,") == std::string::npos,
+           "saved 1d6+(1d6>=4) re-parses as itself with the 1..7 distribution");
+    expect(run_dice("odds '1d6>=4+1'", out, err) == 1, "unparenthesized comparison then add exits 1");
+    expect(!err.empty(), "unparenthesized comparison then add writes stderr");
+    expect(run_dice("odds '1d6+1d6>=4'", out, err) == 0, "odds sum then comparison succeeds");
+    expect(out.find("\"expression\": \"(1d6+1d6)>=4\"") != std::string::npos,
+           "odds json reports sum then comparison");
+    expect(out.find("\"value\": 0, \"weight\": 3") != std::string::npos,
+           "1d6+1d6>=4 counts misses of the sum");
+    expect(out.find("\"value\": 1, \"weight\": 33") != std::string::npos,
+           "1d6+1d6>=4 counts hits of the sum");
+    expect(out.find("\"value\": 2,") == std::string::npos, "1d6+1d6>=4 is a 0/1 check");
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");

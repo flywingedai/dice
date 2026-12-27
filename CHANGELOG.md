@@ -7,6 +7,7 @@ Internal release for use before a public 1.0.0.
 ### Fixed
 
 - Comparisons bind looser than `+` and `-`, so `1d20+5>=13` and `2d6-1>=10` check the full total (#27).
+- Saved sums parenthesize conditioned summands so `(1d6>=4)+1` and `1d6+(1d6>=4)` round-trip.
 - `dice analyze` keeps the 1σ band when extra `sd` arguments are given (#21).
 - Integers that do not fit in `int` are rejected in roll strings (#1).
 - Unlimited explode whose condition is always true throws `dice::Error` (#2).
@@ -18,6 +19,7 @@ Internal release for use before a public 1.0.0.
 
 ### Changed
 
+- Comparisons bind after the full additive expression. Unparenthesized `1d6>=4+1` is rejected; write `(1d6>=4)+1`. `1d6+1d6>=4` checks the sum of both dice.
 - `int` mode prints `total` and `weight` as JSON numbers and includes `percent` (#5).
 
 ### Added
