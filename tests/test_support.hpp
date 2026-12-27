@@ -370,8 +370,15 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d20kl1", "2d20kl1");
     round_trip("4d6k2,3", "4d6k2,3");
     round_trip("3(1d6>=4)", "3(1d6>=4)");
+    round_trip("(1d6>=4)+1", "(1d6>=4)+1");
+    round_trip("1d6+(1d6>=4)", "1d6+(1d6>=4)");
+    round_trip("(2d20kh1>=15)+1", "(2d20kh1>=15)+1");
     round_trip("1d6>=4", "1d6>=4");
     round_trip("3d6>=10", "3d6>=10");
+    round_trip("1d20+5>=13", "(1d20+5)>=13");
+    round_trip("(1d20+5)>=13", "(1d20+5)>=13");
+    round_trip("2d6-1>=10", "(2d6-1)>=10");
+    round_trip("1d6+2-1>=6", "(1d6+2-1)>=6");
     round_trip("1d6==6", "1d6==6");
     round_trip("1d6!=1", "1d6!=1");
     round_trip("1d6>3", "1d6>3");
@@ -379,6 +386,7 @@ void test_strings(Parse parse, Save save) {
     round_trip("(2d6)!>=10", "(2d6)!>=10");
     round_trip("(2d6)!3>=10", "(2d6)!3>=10");
     round_trip("1d6!>=6", "1d6!>=6");
+    round_trip("1d6!>=6+1", "1d6!>=6+1");
     round_trip("1d6!1>=6", "1d6!1>=6");
     round_trip("-2", "-2");
     round_trip("1d6-2", "1d6-2");
@@ -415,7 +423,30 @@ void test_strings(Parse parse, Save save) {
            "parenthesized multiplied condition matches");
     expect(parse("2d6*3!>=20").odds().size() > 0, "parsed explode after multiply");
     expect(near(parse("3(1d6>=4)").mean(), 1.5L), "parsed success count mean");
+    expect(near(parse("(1d6>=4)+1").mean(), 1.5L), "parsed conditioned summand plus one");
+    expect(parse("(1d6>=4)+1").odds().find(1) != nullptr &&
+               parse("(1d6>=4)+1").odds().find(2) != nullptr,
+           "parsed (1d6>=4)+1 totals 1 or 2");
+    expect(near(parse("1d6+(1d6>=4)").mean(), 4.0L), "parsed die plus conditioned summand");
+    expect(parse("1d6+(1d6>=4)").odds().find(1) != nullptr &&
+               parse("1d6+(1d6>=4)").odds().find(7) != nullptr &&
+               parse("1d6+(1d6>=4)").odds().find(0) == nullptr,
+           "parsed 1d6+(1d6>=4) keeps the 1..7 distribution");
+    expect(near(parse("1d6+1d6>=4").mean(), parse("1d6+1d6").at_least(4)),
+           "parsed 1d6+1d6>=4 checks the sum");
+    expect(parse("1d6+1d6>=4").odds().find(0) != nullptr &&
+               parse("1d6+1d6>=4").odds().find(1) != nullptr &&
+               parse("1d6+1d6>=4").odds().find(2) == nullptr,
+           "parsed 1d6+1d6>=4 is a 0/1 check");
     expect(near(parse("3d6>=10").mean(), parse("3d6").at_least(10)), "sum then condition");
+    expect(near(parse("1d20+5>=13").mean(), parse("1d20+5").at_least(13)),
+           "parsed 1d20+5>=13 checks the additive total");
+    expect(near(parse("(1d20+5)>=13").mean(), parse("1d20+5>=13").mean()),
+           "parenthesized additive condition matches");
+    expect(near(parse("2d6-1>=10").mean(), parse("2d6-1").at_least(10)),
+           "parsed 2d6-1>=10 checks the subtracted total");
+    expect(near(parse("1d6+2-1>=6").mean(), parse("1d6+2-1").at_least(6)),
+           "parsed mixed add-subtract condition checks the total");
     expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
     expect(near(parse("2d20kh1>=15").mean(), parse("2d20kh1").at_least(15)),
            "keep then condition");
@@ -445,6 +476,7 @@ void test_strings(Parse parse, Save save) {
     };
 
     expect_throw("3d6+", "invalid roll string throws");
+    expect_throw("1d6>=4+1", "unparenthesized comparison then add throws");
     expect_throw("9999999999d6", "overflowing count throws");
     expect_throw("2147483648d6", "count above INT_MAX throws");
     expect_throw("d9999999999", "overflowing sides throws");

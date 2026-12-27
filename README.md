@@ -69,14 +69,20 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `2d{1:1,6:2}kh1` | Keep the highest of two weighted dice |
 | `1d6+1d8+2` | Mixed pool |
 | `3d6>=10` | Check the sum; result is `0` or `1` |
+| `1d20+5>=13` | Check the additive total |
+| `2d6-1>=10` | Check the subtracted total |
 | `1d6==6` | Also `<=`, `>`, `<`, `!=` |
 | `3(1d6>=4)` | Count successes |
+| `(1d6>=4)+1` | Add 1 to a success check |
+| `1d6+(1d6>=4)` | Add a die to a success check |
 | `2d20kh1` | Keep the highest of two d20s |
 | `2d20kl1` | Keep the lowest |
 | `3d20k2` | Keep the second-highest |
 | `4d6k2,3` | Keep those ranks |
 | `(2d6)!>=10` | Reroll and add while the latest `2d6` is at least 10 |
 | `(2d6)!3>=10` | Explode at most 3 times |
+
+Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*` binds tighter than `+` and `-`. Comparisons bind last, so `1d20+5>=13` checks the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, and `1d6+(1d6>=4)`. Unparenthesized `1d6>=4+1` is rejected, and `1d6+1d6>=4` checks the sum of both dice.
 
 A condition still prints the faces that were rolled. The total is `0` or `1`.
 

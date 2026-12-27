@@ -103,7 +103,7 @@ private:
             }
             left = left - value;
         }
-        return left;
+        return parse_condition(left);
     }
 
     Roll parse_product() {
@@ -116,7 +116,7 @@ private:
         if (!scaled) {
             return left;
         }
-        return parse_explode(parse_condition(left));
+        return parse_explode(left);
     }
 
     Roll parse_term() {
@@ -126,7 +126,6 @@ private:
             if (!consume(')')) {
                 throw Error("missing ')' in roll string");
             }
-            inner = parse_condition(inner);
             return parse_explode(parse_keep(inner, 1));
         }
 
@@ -147,20 +146,20 @@ private:
                 throw Error("missing ')' in roll string");
             }
             Roll rolled = has_keep() ? parse_keep(inner, count) : count * inner;
-            return parse_explode(parse_condition(rolled));
+            return parse_explode(rolled);
         }
 
         if (consume('d')) {
             Roll die = peek() == '{' ? parse_weighted() : Roll::die(parse_int());
             Roll rolled = has_keep() ? parse_keep(die, count) : count * die;
-            return parse_explode(parse_condition(rolled));
+            return parse_explode(rolled);
         }
 
         if (!has_count) {
             throw Error("expected roll string");
         }
         Roll constant = Roll::constant(count);
-        return parse_explode(parse_condition(constant));
+        return parse_explode(constant);
     }
 
     Roll parse_weighted() {

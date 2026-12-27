@@ -731,7 +731,13 @@ private:
                         if (i != 0) {
                             out += '+';
                         }
-                        out += print_node(child);
+                        if (child.kind == Kind::condition) {
+                            out += '(';
+                            out += print_node(child);
+                            out += ')';
+                        } else {
+                            out += print_node(child);
+                        }
                     }
                 }
                 return out;
