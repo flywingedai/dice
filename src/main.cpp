@@ -93,7 +93,7 @@ void print_help() {
     std::cout << "dice roll <expr>     roll and print faces, then the total\n"
               << "dice odds <expr>     print outcome weights as JSON\n"
               << "dice analyze <expr> [sd...]\n"
-              << "                     print mean, median, stddev, and sd bands\n"
+              << "                     one expression argument, then optional sd bands\n"
               << "dice mode [int|float]\n"
               << "                     show or set the odds backend\n"
               << "dice --help          show this help\n"
@@ -271,18 +271,18 @@ int run(int argc, char** argv) {
         if (argc < 3) {
             fail("usage: dice analyze <expr> [sd...]");
         }
-        std::string expr;
+        if (argc > 3) {
+            long double probe = 0;
+            if (!parse_number(argv[3], probe)) {
+                fail("expression must be a single argument; quote expressions with spaces");
+            }
+        }
+        const std::string expr = argv[2];
         std::vector<long double> sds{1};
-        long double first_extra = 0;
-        if (argc == 3 || !parse_number(argv[3], first_extra)) {
-            expr = join_args(argc, argv, 2);
-        } else {
-            expr = argv[2];
-            for (int i = 3; i < argc; ++i) {
-                const long double sd = parse_sd(argv[i]);
-                if (std::find(sds.begin(), sds.end(), sd) == sds.end()) {
-                    sds.push_back(sd);
-                }
+        for (int i = 3; i < argc; ++i) {
+            const long double sd = parse_sd(argv[i]);
+            if (std::find(sds.begin(), sds.end(), sd) == sds.end()) {
+                sds.push_back(sd);
             }
         }
         const Mode mode = load_mode();
