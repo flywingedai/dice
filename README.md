@@ -57,6 +57,14 @@ dice odds '1d6[3,5]'
 
 Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects `d(6)`. `d{1:1,6:2}` is one weighted die with `{face:weight}` pairs. `3d{1:1,6:2}` sums three copies. Save writes faces in ascending order and combines duplicate faces.
 
+In the shell, quote every expression you pass to `dice` (Usage lists characters that need quoting). Parentheses and `*` are common reasons to quote:
+
+```bash
+dice odds '(1d6+1d8)*2'
+dice odds '2d6*3>=20'
+dice roll 'd6+(d6>=4)'
+```
+
 | Feature | Examples |
 | --- | --- |
 | Standard dice | `d6`, `3d6` |
@@ -66,8 +74,8 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | Grouping and repeats | `3(1d6>=4)`, `3(1d6[4,6])`, `(1d6>=4)+1`, `1d6+(1d6>=4)` |
 | Comparisons | `3d6>=10`, `1d20+5>=13`, `2d6-1>=10`, `1d6==6`, `1d6!=6` (`<=`, `>`, `<` too) |
 | Inclusive ranges | `1d6[3,5]`, `2d6[8,10]`, `1d20+5[13,18]`, `1d6[3,3]` (same as `1d6==3`) |
-| Keep ranks | `2d20kh1`, `2d20kl1`, `3d20k2`, `4d6k2,3`, `4d6k2-4`, `4d6kh2-4`, `4d6kl2-4`, `6d6k2-4,6`, `(4d6k2)-4` |
-| Exploding | `(2d6)!>=10`, `(2d6)!3>=10`, `1d6!==6`, `1d6!3==6` |
+| Keep ranks | `2d20kh1`, `2d20kl1`, `3d20k2`, `4d6k2,3`, `4d6k2-4`, `4d6kl2-4`, `(4d6k2)-4` — `khN`/`klN` keep the N highest/lowest; `k` picks high ranks (rank 1 is best, so `k2` is second-highest) |
+| Exploding | `(2d6)!>=10`, `(2d6)!3>=10`, `1d6!==6` — reroll the same term and add while the latest total matches; a count after `!` caps rerolls |
 
 ### Evaluation
 
@@ -75,9 +83,9 @@ Parentheses group subexpressions. Keep (`k`, `kh`, `kl`) and explode (`!`) attac
 
 Precedence, tightest first: parentheses and dice terms; `*`, `/`, `/^`, and `/~` (left-associative); `+` and `-` (left-associative); comparisons (`==`, `!=`, `<=`, `>=`, `>`, `<`) and inclusive ranges (`[lo,hi]`). So `d6+d4*d8` is `d6+(d4*d8)`, `d6/d4*d8` is `(d6/d4)*d8`, and `12/5*2` is `4` because each division rounds before the next step. `/` floors, `/^` ceils, and `/~` rounds to nearest with halves away from zero, including on negative quotients (`-5/2` is `-3`, `-5/^2` is `-2`).
 
-A comparison or range applies to the full additive expression on its left: `1d20+5>=13`, `1d20+5[13,18]`, and `2d6-1>=10` test the combined total. To use a check inside arithmetic, parenthesize it: `3(1d6>=4)` counts successes. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected. `d6+d6>=4` (saved as `(1d6+1d6)>=4`) checks whether both dice sum to at least 4; `d6+(d6>=4)` adds one die to a `0`/`1` success term. Keep-rank spans use `-` inside the keep suffix (`4d6k2-4` keeps ranks 2–4), so subtract after keep with parentheses: `(4d6k2)-4`.
+A comparison or range applies to the full arithmetic expression on its left: `1d20+5>=13`, `1d20+5[13,18]`, and `2d6-1>=10` test the combined total. To use a check inside arithmetic, parenthesize it: `3(1d6>=4)` counts successes. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected. `d6+d6>=4` (saved as `(1d6+1d6)>=4`) checks whether both dice sum to at least 4; `d6+(d6>=4)` adds one die to a `0`/`1` success term. Keep-rank spans use `-` inside the keep suffix (`4d6k2-4` keeps ranks 2–4), so subtract after keep with parentheses: `(4d6k2)-4`.
 
-Constant multiply and divide scale totals (`2d6*3` totals are multiples of 3). Explode after scaling binds to the whole multiply/divide chain, as in `2d6*3/2!>=20` (saved as `((2d6*3)/2)!>=20`).
+Multiply scales totals (`2d6*3` totals are multiples of 3); each divide rounds its quotient. Explode after scaling binds to the whole multiply/divide chain, as in `2d6*3/2!>=20` (saved as `((2d6*3)/2)!>=20`).
 
 `!=` is a not-equal check (`1d6!=6` is `0` or `1`). `!==` is unlimited explode on equals (`1d6!==6` matches exploding while the latest roll is 6).
 
@@ -91,7 +99,7 @@ dice roll '3d6>=10'
 # total 1
 ```
 
-Explode without a count stops when the odds table hits the software size cap (800 outcomes in `int` mode, 2000 in `float` mode). Unlimited explode throws when every inner outcome still matches the condition (`1d1!>=1`); an explicit cap still works (`1d1!3>=1`).
+Unlimited explode throws when every inner outcome still matches the condition (`1d1!>=1`); an explicit cap still works (`1d1!3>=1`). For `odds` and `analyze`, explode without a count builds only until the odds table would exceed 800 outcomes in `int` mode or 2000 in `float` mode (truncation, not a roll stop). `dice roll` keeps rerolling until the condition fails.
 
 ## Limits
 
