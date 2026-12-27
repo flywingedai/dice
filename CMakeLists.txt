@@ -25,7 +25,7 @@ foreach(_dice_define IN ITEMS
     endif()
 endforeach()
 
-find_package(odds 0.1.0 QUIET)
+find_package(odds 0.1.1 QUIET)
 if(NOT odds_FOUND)
     set(_dice_odds_candidates
         "${DICE_ODDS_ROOT}"
@@ -41,7 +41,7 @@ if(NOT odds_FOUND)
 endif()
 if(NOT TARGET odds::odds)
     message(FATAL_ERROR
-        "odds 0.1.0 was not found. Install it, or set DICE_ODDS_ROOT to a checkout.")
+        "odds 0.1.1 was not found. Install it, or set DICE_ODDS_ROOT to a checkout.")
 endif()
 
 add_library(dice INTERFACE)

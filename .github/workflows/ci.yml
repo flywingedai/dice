@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: flywingedai/odds
-          ref: v0.1.0
+          ref: v0.1.1
           path: odds-src
       - name: Install Clang
         if: matrix.compiler == 'clang++'

@@ -2,6 +2,7 @@
 
 #include <sys/wait.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -51,6 +52,27 @@ int run_dice_env(const std::string& env, const std::string& args, std::string& o
 
 int run_dice(const std::string& args, std::string& out, std::string& err) {
     return run_dice_env("XDG_CONFIG_HOME=\"" + g_config.string() + "\"", args, out, err);
+}
+
+bool odds_percents_are_finite(const std::string& json) {
+    const std::string key = "\"percent\": ";
+    for (std::size_t pos = json.find(key); pos != std::string::npos; pos = json.find(key, pos + 1)) {
+        const std::size_t start = pos + key.size();
+        const std::size_t end = json.find_first_of(",}\n", start);
+        if (end == std::string::npos) {
+            return false;
+        }
+        const std::string token = json.substr(start, end - start);
+        if (token.find("nan") != std::string::npos || token.find("inf") != std::string::npos) {
+            return false;
+        }
+        char* parsed_end = nullptr;
+        const double value = std::strtod(token.c_str(), &parsed_end);
+        if (parsed_end == token.c_str() || !std::isfinite(value)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 int main(int argc, char** argv) {
@@ -539,6 +561,21 @@ int main(int argc, char** argv) {
     expect(run_dice_env("env -u HOME -u XDG_CONFIG_HOME", "roll 1d6", out, err) == 0,
            "roll without HOME succeeds");
     expect(out.rfind("dice ", 0) == 0, "roll without HOME prints dice line");
+
+    expect(run_dice("analyze '100(4d6>=14)'", out, err) == 0, "huge pool analyze succeeds");
+    expect(out.find("-nan") == std::string::npos && out.find("\"mean\": nan") == std::string::npos,
+           "huge pool analyze mean is finite");
+    expect(out.find("\"stddev\": -nan") == std::string::npos, "huge pool analyze stddev is finite");
+    expect(out.find("\"median\": 56") != std::string::npos,
+           "huge pool analyze median uses exact mass");
+
+    expect(run_dice("analyze '((4d{0:2147483647,1:1}==4)+d2)>=2'", out, err) == 0,
+           "exact median analyze succeeds");
+    expect(out.find("\"median\": 1") != std::string::npos,
+           "exact median analyze reports 1 at a true 50% tie");
+
+    expect(run_dice("odds '100(4d6>=14)'", out, err) == 0, "huge pool odds succeeds");
+    expect(odds_percents_are_finite(out), "huge pool odds percents are finite decimals");
 
     fs::remove_all(g_config);
     return finish_tests("dice_cli_test");

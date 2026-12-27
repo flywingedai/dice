@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- BigInt `median`, `mean`, `stddev`, and probability queries use exact integer mass and scale-safe ratios (#44).
 - Unlimited explode on equals, such as `1d6!==6`, rerolls and adds while the latest roll equals 6 (#28).
 - Comparisons bind after arithmetic. Saved expressions preserve grouped checks and arithmetic operands (#27, #33, #34, #35).
 

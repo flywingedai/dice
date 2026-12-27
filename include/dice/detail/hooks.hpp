@@ -50,6 +50,28 @@ long double weight_to_long_double(const Weight& weight) {
     }
 }
 
+/// Fraction of total mass as `double`, without converting huge integers independently.
+template <class Weight>
+double weight_fraction_as_double(const Weight& numerator, const Weight& denominator) {
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        return odds::bigint_ratio_as_double(numerator, denominator);
+    } else {
+        return static_cast<double>(numerator) / static_cast<double>(denominator);
+    }
+}
+
+/// True when `cumulative` has reached the documented 50% threshold (smallest total at >= half).
+template <class Weight>
+bool weight_reaches_median_mass(const Weight& cumulative, const Weight& total) {
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        odds::BigInt twice = cumulative;
+        twice += cumulative;
+        return twice >= total;
+    } else {
+        return static_cast<long double>(cumulative) * 2.0L >= static_cast<long double>(total);
+    }
+}
+
 template <class Weight>
 Weight weight_add(Weight left, const Weight& right) {
     left += right;

@@ -1057,3 +1057,18 @@ void test_semantic_round_trips(Parse parse, Save save) {
     semantic_round_trip("-2147483648+(-1+1)");
     semantic_round_trip("(2d20kh1>=15)>=1");
 }
+
+template <class ParseFn>
+void test_bigint_analysis(ParseFn parse) {
+    {
+        const auto roll = parse("100(4d6>=14)");
+        const long double mu = roll.mean();
+        const long double sigma = roll.stddev();
+        expect(std::isfinite(static_cast<double>(mu)), "huge pool mean is finite");
+        expect(std::isfinite(static_cast<double>(sigma)), "huge pool stddev is finite");
+        expect(mu > 55.0L && mu < 56.5L, "huge pool mean matches scale-safe expectation");
+        expect(roll.median() == 56, "huge pool median uses exact mass");
+    }
+    expect(parse("((4d{0:2147483647,1:1}==4)+d2)>=2").median() == 1,
+           "exact bigint median keeps lower outcome at a true 50% tie");
+}
