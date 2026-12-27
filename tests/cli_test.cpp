@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -52,6 +53,14 @@ int run_dice_env(const std::string& env, const std::string& args, std::string& o
 
 int run_dice(const std::string& args, std::string& out, std::string& err) {
     return run_dice_env("XDG_CONFIG_HOME=\"" + g_config.string() + "\"", args, out, err);
+}
+
+std::string extreme_analyze_sd() {
+    const long double half_max = std::numeric_limits<long double>::max() / 2.0L;
+    std::ostringstream out;
+    out << std::defaultfloat << std::setprecision(std::numeric_limits<long double>::max_digits10)
+        << half_max;
+    return out.str();
 }
 
 bool odds_percents_are_finite(const std::string& json) {
@@ -193,6 +202,23 @@ int main(int argc, char** argv) {
     expect(!err.empty(), "analyze without expression writes stderr");
     expect(run_dice("analyze nope", out, err) == 1, "invalid analyze expression exits 1");
     expect(!err.empty(), "invalid analyze expression writes stderr");
+
+    // Issue #47: extreme sd bands must fail before any JSON is printed.
+    {
+        const std::string extreme_sd = extreme_analyze_sd();
+        expect(run_dice("analyze 2d6 " + extreme_sd, out, err) == 1,
+               "issue #47 extreme sd int exits 1");
+        expect(out.empty(), "issue #47 extreme sd int writes no stdout");
+        expect(!err.empty(), "issue #47 extreme sd int writes stderr");
+        expect(out.find("bands") == std::string::npos,
+               "issue #47 extreme sd int emits no partial json");
+        expect(run_dice("mode float", out, err) == 0, "switch to float for issue #47");
+        expect(run_dice("analyze 2d6 " + extreme_sd, out, err) == 1,
+               "issue #47 extreme sd float exits 1");
+        expect(out.empty(), "issue #47 extreme sd float writes no stdout");
+        expect(!err.empty(), "issue #47 extreme sd float writes stderr");
+        expect(run_dice("mode int", out, err) == 0, "restore int mode after issue #47");
+    }
 
     expect(run_dice("odds nope", out, err) != 0, "invalid expression fails");
     expect(!err.empty(), "invalid expression writes stderr");
