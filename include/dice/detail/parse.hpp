@@ -245,7 +245,8 @@ private:
     }
 
     Roll parse_explode(Roll roll) {
-        if (peek() != '!' || starts_with("!=")) {
+        // `!=` is not-equal. `!==` is unlimited explode on equals.
+        if (peek() != '!' || (starts_with("!=") && !starts_with("!=="))) {
             return roll;
         }
         get();

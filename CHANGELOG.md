@@ -6,6 +6,7 @@ Internal release for use before a public 1.0.0.
 
 ### Fixed
 
+- Unlimited explode on equals, such as `1d6!==6`, parses as explode while the roll equals 6 (#28).
 - Comparisons bind looser than `+` and `-`, so `1d20+5>=13` and `2d6-1>=10` check the full total (#27).
 - Saved sums parenthesize conditioned summands so `(1d6>=4)+1` and `1d6+(1d6>=4)` round-trip.
 - `dice analyze` keeps the 1σ band when extra `sd` arguments are given (#21).
