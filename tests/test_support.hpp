@@ -631,6 +631,11 @@ void test_strings(Parse parse, Save save) {
     round_trip("d6*d4>=20", "(1d6*1d4)>=20");
     round_trip("2d20kh1>=15", "2d20kh1>=15");
     round_trip("2d20kl2-2", "2d20kl2-2");
+    round_trip("10d20kl10", "10d20kl10");
+    round_trip("10d20kl10-10", "10d20kl10-10");
+    round_trip("1d6+(1d8+2)", "1d6+(1d8+2)");
+    round_trip("2147483647+(1+-1)", "2147483647+(1+-1)");
+    round_trip("-2147483648+(-1+1)", "(-2147483648)+(-1+1)");
     round_trip("(d6>=4)>=1", "(1d6>=4)>=1");
     round_trip("(1d6>=4)>=1", "(1d6>=4)>=1");
     round_trip("(2d20kh1>=15)>=1", "(2d20kh1>=15)>=1");
@@ -701,6 +706,13 @@ void test_strings(Parse parse, Save save) {
            "parsed 4d6kh2-4 matches rank list");
     expect(near(parse("4d6kl2-4").mean(), parse("4d6kl2,3,4").mean()),
            "parsed 4d6kl2-4 matches lowest rank list");
+    expect(save(parse("10d20kl10-10")) == "10d20kl10-10", "10d20kl10-10 is not ambiguous kl10");
+    expect(save(parse(save(parse("10d20kl10-10")))) == "10d20kl10-10",
+           "10d20kl10-10 save is stable");
+    expect(save(parse("10d20kl10")) == "10d20kl10", "10d20kl10 keeps lowest ten");
+    expect(save(parse("10d12k9,10")) == "10d12k9,10", "multi-digit keep rank list");
+    expect(save(parse("(10d20kl10)-10")) == "(10d20kl10)-10",
+           "parenthesized keep subtracts after keep");
     expect(near(parse("4d6k2-2").mean(), parse("4d6k2").mean()), "parsed 4d6k2-2 keeps rank 2");
     expect(near(parse("6d6k2-4,6").mean(), parse("6d6k2,3,4,6").mean()),
            "parsed 6d6k2-4,6 matches mixed rank list");
@@ -1041,6 +1053,7 @@ void test_semantic_round_trips(Parse parse, Save save) {
     semantic_round_trip("3d6kl2-2");
     semantic_round_trip("4d6k2-2");
     semantic_round_trip("1d6+(1d8+2)");
-    semantic_round_trip("(2147483646+1)");
+    semantic_round_trip("2147483647+(1+-1)");
+    semantic_round_trip("-2147483648+(-1+1)");
     semantic_round_trip("(2d20kh1>=15)>=1");
 }

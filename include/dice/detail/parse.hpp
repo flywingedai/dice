@@ -360,10 +360,15 @@ private:
         if (starts_with("kh") || starts_with("kl")) {
             high = peek() == 'k' && text_[pos_ + 1] == 'h';
             pos_ += 2;
-            if (std::isdigit(static_cast<unsigned char>(peek())) &&
-                (pos_ + 1 >= text_.size() ||
-                 (text_[pos_ + 1] != ',' && text_[pos_ + 1] != '-'))) {
-                ranks = consecutive_ranks(parse_int());
+            if (std::isdigit(static_cast<unsigned char>(peek()))) {
+                const std::size_t save = pos_;
+                const int count_ranks = parse_int();
+                if (peek() == ',' || peek() == '-') {
+                    pos_ = save;
+                    ranks = parse_rank_list();
+                } else {
+                    ranks = consecutive_ranks(count_ranks);
+                }
             } else {
                 ranks = parse_rank_list();
             }
