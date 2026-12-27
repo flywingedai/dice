@@ -381,6 +381,7 @@ void test_strings(Parse parse, Save save) {
     round_trip("1d6+2-1>=6", "(1d6+2-1)>=6");
     round_trip("1d6==6", "1d6==6");
     round_trip("1d6!=1", "1d6!=1");
+    round_trip("1d6!=6", "1d6!=6");
     round_trip("1d6>3", "1d6>3");
     round_trip("1d6<3", "1d6<3");
     round_trip("(2d6)!>=10", "(2d6)!>=10");
@@ -388,6 +389,11 @@ void test_strings(Parse parse, Save save) {
     round_trip("1d6!>=6", "1d6!>=6");
     round_trip("1d6!>=6+1", "1d6!>=6+1");
     round_trip("1d6!1>=6", "1d6!1>=6");
+    round_trip("1d6!==6", "1d6!==6");
+    round_trip("(1d6)!==6", "1d6!==6");
+    round_trip("1d6!3==6", "1d6!3==6");
+    round_trip("(1d6)!3==6", "1d6!3==6");
+    round_trip("1d6!!=6", "1d6!!=6");
     round_trip("-2", "-2");
     round_trip("1d6-2", "1d6-2");
     round_trip("1d6>=-2", "1d6>=-2");
@@ -455,6 +461,18 @@ void test_strings(Parse parse, Save save) {
     expect(parse("1d6!3>=6").odds().size() > 0, "parsed explicit explode still works");
     expect(parse("1d1!3>=1").odds().find(4) != nullptr, "parsed finite always-true explode");
     expect(parse("1d6!>=6").odds().size() > 0, "parsed stoppable explode still finishes");
+    expect(near(parse("1d6!==6").mean(), parse("1d6!>=6").mean()),
+           "parsed unlimited explode on equals matches d6 explode on >=6");
+    expect(near(parse("(1d6)!==6").mean(), parse("1d6!==6").mean()),
+           "parenthesized unlimited explode on equals matches");
+    expect(parse("1d6!==6").odds().find(6) == nullptr, "unlimited explode on 6 replaces 6");
+    expect(near(parse("(1d6)!3==6").mean(), parse("1d6!3==6").mean()),
+           "parenthesized bounded explode on equals matches");
+    expect(near(parse("1d6!=6").mean(), 5.0L / 6.0L), "parsed 1d6!=6 is a not-equal check");
+    expect(parse("1d6!=6").odds().find(0) != nullptr && parse("1d6!=6").odds().find(1) != nullptr &&
+               parse("1d6!=6").odds().find(2) == nullptr,
+           "parsed 1d6!=6 is a 0/1 check");
+    expect(parse("1d6!!=6").odds().size() > 0, "parsed explode on not-equal still finishes");
     expect(parse("2d6").odds().size() == 11, "parsed tabletop 2d6");
     expect(parse("4d6kh3").odds().size() > 0, "parsed tabletop 4d6kh3");
     expect(parse("2d20kh1").odds().size() > 0, "parsed tabletop 2d20kh1");

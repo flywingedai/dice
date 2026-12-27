@@ -174,6 +174,24 @@ int main(int argc, char** argv) {
     expect(run_dice("odds 4d6kh3", out, err) == 0, "tabletop odds 4d6kh3 succeeds");
     expect(run_dice("odds 2d20kh1", out, err) == 0, "tabletop odds 2d20kh1 succeeds");
     expect(run_dice("odds '1d6!>=6'", out, err) == 0, "tabletop odds 1d6!>=6 succeeds");
+    expect(run_dice("odds '(1d6)!==6'", out, err) == 0, "unlimited explode on equals succeeds");
+    expect(out.find("\"expression\": \"1d6!==6\"") != std::string::npos,
+           "odds json reports unlimited explode on equals");
+    expect(out.find("\"value\": 6,") == std::string::npos, "unlimited explode on 6 replaces 6");
+    expect(run_dice("odds '1d6!==6'", out, err) == 0, "unparenthesized unlimited explode on equals succeeds");
+    expect(out.find("\"expression\": \"1d6!==6\"") != std::string::npos,
+           "unparenthesized unlimited explode on equals keeps the same save form");
+    expect(run_dice("odds '(1d6)!3==6'", out, err) == 0, "bounded explode on equals succeeds");
+    expect(out.find("\"expression\": \"1d6!3==6\"") != std::string::npos,
+           "odds json reports bounded explode on equals");
+    expect(run_dice("odds '1d6!=6'", out, err) == 0, "odds 1d6!=6 succeeds");
+    expect(out.find("\"expression\": \"1d6!=6\"") != std::string::npos,
+           "odds json reports not-equal condition");
+    expect(out.find("\"value\": 0, \"weight\": 1") != std::string::npos,
+           "1d6!=6 counts the equal miss");
+    expect(out.find("\"value\": 1, \"weight\": 5") != std::string::npos,
+           "1d6!=6 counts the not-equal hits");
+    expect(out.find("\"value\": 2,") == std::string::npos, "1d6!=6 is a 0/1 check");
 
     expect(run_dice("mode int", out, err) == 0, "restore int mode for multiply odds");
     expect(run_dice("odds '2d6*3'", out, err) == 0, "odds 2d6*3 succeeds");

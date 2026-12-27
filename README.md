@@ -80,6 +80,7 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `3d20k2` | Keep the second-highest |
 | `4d6k2,3` | Keep those ranks |
 | `(2d6)!>=10` | Reroll and add while the latest `2d6` is at least 10 |
+| `1d6!==6` | Reroll and add while the latest `1d6` equals 6 |
 | `(2d6)!3>=10` | Explode at most 3 times |
 
 Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*` binds tighter than `+` and `-`. Comparisons bind last, so `1d20+5>=13` checks the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, and `1d6+(1d6>=4)`. Unparenthesized `1d6>=4+1` is rejected, and `1d6+1d6>=4` checks the sum of both dice.
