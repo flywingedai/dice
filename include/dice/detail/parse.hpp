@@ -5,6 +5,7 @@
 
 #include <cctype>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -94,14 +95,18 @@ private:
                 left = left + parse_product();
                 continue;
             }
-            if (!std::isdigit(static_cast<unsigned char>(peek()))) {
+            if (peek() == 'd') {
                 throw Error("only constant subtraction is supported");
             }
-            const int value = parse_int();
-            if (peek() == 'd' || peek() == '(') {
+            if (!std::isdigit(static_cast<unsigned char>(peek())) && peek() != '-' &&
+                peek() != '(') {
                 throw Error("only constant subtraction is supported");
             }
-            left = left - value;
+            const std::optional<int> value = parse_product().constant_total();
+            if (!value) {
+                throw Error("only constant subtraction is supported");
+            }
+            left = left - *value;
         }
         return parse_condition(left);
     }

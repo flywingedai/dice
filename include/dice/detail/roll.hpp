@@ -12,6 +12,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -107,6 +108,25 @@ inline int scaled_total(int value, int factor) {
         throw Error("multiplied total does not fit in int");
     }
     return static_cast<int>(scaled);
+}
+
+inline std::optional<int> constant_value(const Node& node) {
+    if (node.kind == Kind::constant) {
+        return node.value;
+    }
+    if (node.kind == Kind::multiply && node.children.size() == 1) {
+        if (const std::optional<int> inner = constant_value(*node.children.front())) {
+            return scaled_total(*inner, node.value);
+        }
+    }
+    if (node.kind == Kind::multiply && node.children.size() == 2) {
+        const std::optional<int> left = constant_value(*node.children.front());
+        const std::optional<int> right = constant_value(*node.children.back());
+        if (left && right) {
+            return scaled_total(*left, *right);
+        }
+    }
+    return std::nullopt;
 }
 
 inline bool is_die_kind(Kind kind) { return kind == Kind::die || kind == Kind::weighted; }
@@ -329,6 +349,8 @@ public:
 
     std::string str() const { return print_node(*node_); }
 
+    std::optional<int> constant_total() const { return constant_value(*node_); }
+
     friend BasicRoll operator+(const BasicRoll& left, const BasicRoll& right) {
         auto node = std::make_shared<Node>();
         node->kind = Kind::sum;
@@ -542,6 +564,12 @@ private:
                 return explode_odds(build_odds(*node.children.front()), node.cond, node.value,
                                     node.count);
             case Kind::multiply: {
+                if (const std::optional<int> folded = constant_value(node)) {
+                    Odds dist = make_odds();
+                    check_status(dist.add(*folded, unit_weight<std::decay_t<decltype(dist.total())>>()),
+                                 "multiply odds");
+                    return dist;
+                }
                 if (node.children.size() == 2) {
                     return product_odds(build_odds(*node.children.front()),
                                       build_odds(*node.children.back()));
@@ -565,19 +593,26 @@ private:
     }
 
     static Odds product_odds(const Odds& left, const Odds& right) {
+        if (right.size() != 0 && left.size() > max_odds_entries / right.size()) {
+            throw Error("odds table exceeds " + std::to_string(max_odds_entries) + " outcomes");
+        }
         Odds dist = make_odds();
         for (const auto& a : left.entries()) {
             for (const auto& b : right.entries()) {
                 check_status(dist.add(scaled_total(a.data, b.data), weight_mul(a.weight, b.weight)),
                              "multiply odds");
+                if (dist.size() > max_odds_entries) {
+                    throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
+                                " outcomes");
+                }
             }
         }
         return dist;
     }
 
     static bool multiply_operand_needs_parens(const Node& node) {
-        return node.kind == Kind::sum ||
-               (node.kind == Kind::multiply && node.children.size() == 1) || node.kind == Kind::condition ||
+        return node.kind == Kind::sum || node.kind == Kind::condition ||
+               node.kind == Kind::multiply ||
                (node.kind == Kind::repeat && !is_die_kind(node.children.front()->kind));
     }
 
@@ -836,12 +871,8 @@ private:
                     return print_multiply_operand(*node.children.front()) + "*" +
                            print_multiply_operand(*node.children.back());
                 }
-                const Node& child = *node.children.front();
-                std::string body = print_node(child);
-                if (child.kind == Kind::sum) {
-                    body = "(" + body + ")";
-                }
-                return body + "*" + std::to_string(node.value);
+                return print_multiply_operand(*node.children.front()) + "*" +
+                       std::to_string(node.value);
             }
         }
         throw Error("unknown roll kind");

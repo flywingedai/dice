@@ -459,6 +459,10 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip("2d6*-3", "2d6*-3");
     round_trip("d6*d4", "1d6*1d4");
+    round_trip("d6-2*3", "1d6-6");
+    round_trip("(d6>=4)*2", "(1d6>=4)*2");
+    round_trip("2147483647*(d2*(0))", "2147483647*(1d2*0)");
+    round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip(" (2d12+3) * d4 ", "(2d12+3)*1d4");
     round_trip("d6+d4*d8", "1d6+1d4*1d8");
     round_trip("d6*d4>=20", "(1d6*1d4)>=20");
@@ -571,6 +575,14 @@ void test_strings(Parse parse, Save save) {
     expect(near(parse("(2d12+3)*d4").mean(), parse("(2d12+3)").mean() * parse("d4").mean()),
            "parsed grouped expression multiply mean");
     expect(near(parse("d6+2*3").mean(), parse("d6").mean() + 6.0L), "parsed d6+2*3 binds multiply first");
+    expect(near(parse("d6-2*3").mean(), parse("d6").mean() - 6.0L),
+           "parsed d6-2*3 binds multiply before subtraction");
+    expect(save(parse("2147483647*(d2*(0))")) == "2147483647*(1d2*0)",
+           "constant product re-saves with grouping");
+    expect(save(parse(save(parse("2147483647*(d2*(0))")))) == "2147483647*(1d2*0)",
+           "zero-folded product save is stable");
+    expect(parse("2147483647*(d2*(0))").odds().find(0) != nullptr,
+           "zero-folded product odds are zero");
     expect(near(parse("d6*d4>=20").mean(), parse("d6*d4").at_least(20)),
            "parsed d6*d4>=20 checks the product");
 
@@ -619,6 +631,16 @@ void test_strings(Parse parse, Save save) {
     expect_throw("2d6*2147483648", "multiplier above INT_MAX throws");
     expect_throw("2d6*-2147483649", "multiplier below INT_MIN throws");
     expect_throw("2d6*", "missing multiplier throws");
+    expect_throw("d6-d4", "die subtraction still throws");
+    expect_throw("d6-2*d4", "subtracting a die product throws");
+
+    bool oversized_product = false;
+    try {
+        (void)parse("1d46*1d46").odds();
+    } catch (const dice::Error&) {
+        oversized_product = true;
+    }
+    expect(oversized_product, "oversized product odds throw");
     expect_throw("d{}", "empty weighted die throws");
     expect_throw("d{1:0}", "zero weight throws");
     expect_throw("d{1:-1}", "negative weight throws");
