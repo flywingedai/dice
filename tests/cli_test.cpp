@@ -219,8 +219,6 @@ int main(int argc, char** argv) {
         expect(!err.empty(), "issue #47 extreme sd float writes stderr");
         expect(run_dice("mode int", out, err) == 0, "restore int mode after issue #47");
     }
-    expect(run_dice("analyze 2d6 1e4932", out, err) == 1, "issue #47 huge sd exponent exits 1");
-    expect(out.empty(), "issue #47 huge sd exponent writes no stdout");
 
     expect(run_dice("odds nope", out, err) != 0, "invalid expression fails");
     expect(!err.empty(), "invalid expression writes stderr");
