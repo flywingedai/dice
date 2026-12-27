@@ -1,14 +1,27 @@
 # Changelog
 
+## 0.1.1 — 2026-12-27
+
+### Added
+
+- Independent expression arithmetic: multiply (`d6*d4`), subtract (`d6-d4`), and divide with floor (`/`), ceiling (`/^`), or nearest rounding with halves away from zero (`/~`). Available in the CLI and both C++ backends (#33, #34, #35).
+- Inclusive range checks such as `1d6[3,5]` and keep-rank spans such as `4d6k2-4` (#29).
+
+### Fixed
+
+- Unlimited explode on equals, such as `1d6!==6`, rerolls and adds while the latest roll equals 6 (#28).
+- Comparisons bind after arithmetic. Saved expressions preserve grouped checks and arithmetic operands (#27, #33, #34, #35).
+
+### Changed
+
+- Reorganized the README notation reference around features, precedence, and shell quoting (#36).
+
 ## 0.1.0 — 2026-12-26
 
 Internal release for use before a public 1.0.0.
 
 ### Fixed
 
-- Unlimited explode on equals, such as `1d6!==6`, parses as explode while the roll equals 6 (#28).
-- Comparisons bind looser than `+` and `-`, so `1d20+5>=13` and `2d6-1>=10` check the full total (#27).
-- Saved sums parenthesize conditioned summands so `(1d6>=4)+1` and `1d6+(1d6>=4)` round-trip.
 - `dice analyze` keeps the 1σ band when extra `sd` arguments are given (#21).
 - Integers that do not fit in `int` are rejected in roll strings (#1).
 - Unlimited explode whose condition is always true throws `dice::Error` (#2).
@@ -20,16 +33,10 @@ Internal release for use before a public 1.0.0.
 
 ### Changed
 
-- Comparisons bind after the full additive expression. Unparenthesized `1d6>=4+1` is rejected; write `(1d6>=4)+1`. `1d6+1d6>=4` checks the sum of both dice.
 - `int` mode prints `total` and `weight` as JSON numbers and includes `percent` (#5).
 
 ### Added
 
-- Expression division: `d6/d4`, `d6/^4`, `d6/~d4`, and `Roll::divide(Roll, RoundMode)` divide independent totals with floor, ceiling, or nearest rounding (#35). Divisor validation reuses `build_odds` support, marks unlimited explosions truncated at software limits, and reports `cannot validate divisor for division` when a truncated table omits zero.
-- Expression subtraction: `d6-d4`, `2d12-(d4+3)`, and `Roll::subtract(Roll)` subtract independent totals (#34).
-- Expression multiplication: `d6*d4`, `(2d12+3)*d4`, and `Roll::multiply(Roll)` multiply independent totals (#33).
-- Range conditions: `1d6[3,5]` checks that the total is in `[3, 5]` (#29).
-- Keep-rank spans: `4d6k2-4` keeps ranks 2, 3, and 4. Subtract after keep with parentheses, as in `(4d6k2)-4` (#29).
 - Face multiplication: `2d6*3` and `Roll::multiply` (#8).
 - Weighted dice: `d{1:1,6:2}` and `weighted()` (#9).
 - `dice analyze` and library `median()` / `stddev()` (#17).

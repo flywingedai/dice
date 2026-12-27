@@ -200,11 +200,11 @@ target_link_libraries(my_app PRIVATE dice::dice)
 Or use an installed package. Both `odds` 0.1.0 and `dice` must be installed, and CMake must be able to find both packages. Set `CMAKE_PREFIX_PATH` if they are not in a default prefix.
 
 ```cmake
-find_package(dice 0.1.0 REQUIRED)
+find_package(dice 0.1.1 REQUIRED)
 target_link_libraries(my_app PRIVATE dice::dice)
 ```
 
-Include the umbrella header or a single backend. `dice/version.hpp` defines `DICE_VERSION` (`"0.1.0"`). Dice headers include `odds`.
+Include the umbrella header or a single backend. `dice/version.hpp` defines `DICE_VERSION` (`"0.1.1"`). Dice headers include `odds`.
 
 ```cpp
 #include <dice/dice.hpp>

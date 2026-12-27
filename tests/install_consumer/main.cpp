@@ -4,10 +4,10 @@
 #include <cstring>
 
 int main() {
-    if (DICE_VERSION_MAJOR != 0 || DICE_VERSION_MINOR != 1 || DICE_VERSION_PATCH != 0) {
+    if (DICE_VERSION_MAJOR != 0 || DICE_VERSION_MINOR != 1 || DICE_VERSION_PATCH != 1) {
         return 1;
     }
-    if (std::strcmp(DICE_VERSION, "0.1.0") != 0) {
+    if (std::strcmp(DICE_VERSION, "0.1.1") != 0) {
         return 1;
     }
 
