@@ -65,7 +65,10 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `2d6-1` | Subtract a constant |
 | `2d6*3` | Multiply the total by a constant |
 | `(1d6+1d8)*2` | Multiply a grouped total |
+| `d6*d4` | Multiply two independent rolls |
+| `(2d12+3)*d4` | Multiply a grouped total by a die |
 | `2d6*3>=20` | Check the multiplied total |
+| `d6*d4>=20` | Check the product of two rolls |
 | `d{1:1,6:2}>=6` | Check a weighted die |
 | `2d{1:1,6:2}kh1` | Keep the highest of two weighted dice |
 | `1d6+1d8+2` | Mixed pool |
@@ -179,6 +182,7 @@ The same engine is a header-only C++20 library. `d(n)` is an n-sided die with fa
 
 auto attack = 2 * dice::bigint::d(6) + 2;
 auto doubled = dice::bigint::d(6).multiply(2);
+auto product = dice::bigint::d(6).multiply(dice::bigint::d(4));
 auto loaded = dice::bigint::weighted({{1, 1}, {6, 2}});
 auto hit = dice::bigint::parse("2d20kh1");
 auto mid = hit.median();

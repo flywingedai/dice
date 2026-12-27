@@ -311,6 +311,22 @@ int main(int argc, char** argv) {
     expect(out.find("\"value\": 1, \"weight\": 33") != std::string::npos,
            "1d6+1d6>=4 counts hits of the sum");
     expect(out.find("\"value\": 2,") == std::string::npos, "1d6+1d6>=4 is a 0/1 check");
+    expect(run_dice("odds 'd6*d4'", out, err) == 0, "odds d6*d4 succeeds");
+    expect(out.find("\"expression\": \"1d6*1d4\"") != std::string::npos,
+           "odds json reports expression multiply");
+    expect(out.find("\"total\": 24") != std::string::npos, "d6*d4 total weight is 24");
+    expect(out.find("\"value\": 6, \"weight\": 3") != std::string::npos, "d6*d4 weight at 6 is 3");
+    expect(out.find("\"value\": 24, \"weight\": 1") != std::string::npos, "d6*d4 weight at 24 is 1");
+    expect(run_dice("odds '(2d12+3)*d4'", out, err) == 0, "odds grouped expression multiply succeeds");
+    expect(out.find("\"expression\": \"(2d12+3)*1d4\"") != std::string::npos,
+           "odds json reports grouped expression multiply");
+    expect(run_dice("analyze 'd6*d4'", out, err) == 0, "analyze d6*d4 succeeds");
+    expect(out.find("\"expression\": \"1d6*1d4\"") != std::string::npos,
+           "analyze json reports expression multiply");
+    expect(out.find("\"mean\": 8.75") != std::string::npos, "d6*d4 analyze mean is 8.75");
+    expect(run_dice("roll 'd6*d4'", out, err) == 0, "roll d6*d4 succeeds");
+    expect(out.rfind("dice ", 0) == 0, "expression multiply roll prints faces");
+    expect(out.find("\ntotal ") != std::string::npos, "expression multiply roll prints total");
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");

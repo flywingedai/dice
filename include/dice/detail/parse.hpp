@@ -110,7 +110,23 @@ private:
         Roll left = parse_term();
         bool scaled = false;
         while (consume('*')) {
-            left = left.multiply(parse_signed_int());
+            if (peek() == 'd' || peek() == '(') {
+                left = left.multiply(parse_term());
+            } else if (peek() == '-') {
+                left = left.multiply(parse_signed_int());
+            } else if (std::isdigit(static_cast<unsigned char>(peek()))) {
+                const std::size_t save = pos_;
+                parse_int();
+                if (peek() == 'd' || peek() == '(') {
+                    pos_ = save;
+                    left = left.multiply(parse_term());
+                } else {
+                    pos_ = save;
+                    left = left.multiply(parse_signed_int());
+                }
+            } else {
+                throw Error("expected multiplier in roll string");
+            }
             scaled = true;
         }
         if (!scaled) {

@@ -292,6 +292,14 @@ public:
         return BasicRoll{std::move(node)};
     }
 
+    /// Multiply this roll's total by an independent roll total.
+    BasicRoll multiply(const BasicRoll& other) const {
+        auto node = std::make_shared<Node>();
+        node->kind = Kind::multiply;
+        node->children = {node_, other.node_};
+        return BasicRoll{std::move(node)};
+    }
+
     /// Reroll and add while the latest result is at least `threshold`.
     /// `max_explosions < 0` means the software odds-size cap chooses the limit.
     /// An explicit max must be at most `max_explode`.
@@ -534,6 +542,10 @@ private:
                 return explode_odds(build_odds(*node.children.front()), node.cond, node.value,
                                     node.count);
             case Kind::multiply: {
+                if (node.children.size() == 2) {
+                    return product_odds(build_odds(*node.children.front()),
+                                      build_odds(*node.children.back()));
+                }
                 Odds dist = build_odds(*node.children.front());
                 check_status(dist.extend([&](const auto& entry) {
                                  return scaled_total(entry.data, node.value);
@@ -550,6 +562,31 @@ private:
             throw Error("odds table exceeds " + std::to_string(max_odds_entries) + " outcomes");
         }
         return dist;
+    }
+
+    static Odds product_odds(const Odds& left, const Odds& right) {
+        Odds dist = make_odds();
+        for (const auto& a : left.entries()) {
+            for (const auto& b : right.entries()) {
+                check_status(dist.add(scaled_total(a.data, b.data), weight_mul(a.weight, b.weight)),
+                             "multiply odds");
+            }
+        }
+        return dist;
+    }
+
+    static bool multiply_operand_needs_parens(const Node& node) {
+        return node.kind == Kind::sum ||
+               (node.kind == Kind::multiply && node.children.size() == 1) || node.kind == Kind::condition ||
+               (node.kind == Kind::repeat && !is_die_kind(node.children.front()->kind));
+    }
+
+    static std::string print_multiply_operand(const Node& node) {
+        std::string body = print_node(node);
+        if (multiply_operand_needs_parens(node)) {
+            body = "(" + body + ")";
+        }
+        return body;
     }
 
     static void add_scaled(Odds& dist, int total, const auto& left, const auto& right) {
@@ -795,6 +832,10 @@ private:
                 return body + cond_text(node.cond) + std::to_string(node.value);
             }
             case Kind::multiply: {
+                if (node.children.size() == 2) {
+                    return print_multiply_operand(*node.children.front()) + "*" +
+                           print_multiply_operand(*node.children.back());
+                }
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
                 if (child.kind == Kind::sum) {
@@ -905,9 +946,20 @@ private:
                 }
             }
             case Kind::multiply: {
+                if (node.children.size() == 2) {
+                    Outcome left_part = evaluate(*node.children.front(), rng);
+                    Outcome right_part = evaluate(*node.children.back(), rng);
+                    collect_dice(left_part, outcome.dice);
+                    collect_dice(right_part, outcome.dice);
+                    outcome.children.push_back(std::move(left_part));
+                    outcome.children.push_back(std::move(right_part));
+                    outcome.total =
+                        scaled_total(outcome.children[0].total, outcome.children[1].total);
+                    return outcome;
+                }
                 Outcome part = evaluate(*node.children.front(), rng);
                 outcome.dice = part.dice;
-                outcome.children.push_back(part);
+                outcome.children.push_back(std::move(part));
                 outcome.total = scaled_total(part.total, node.value);
                 return outcome;
             }
