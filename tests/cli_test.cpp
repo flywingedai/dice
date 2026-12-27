@@ -264,6 +264,45 @@ int main(int argc, char** argv) {
            "saved 1d6+(1d6>=4) re-parses as itself with the 1..7 distribution");
     expect(run_dice("odds '1d6>=4+1'", out, err) == 1, "unparenthesized comparison then add exits 1");
     expect(!err.empty(), "unparenthesized comparison then add writes stderr");
+    expect(run_dice("odds '1d6[3,5]'", out, err) == 0, "odds 1d6[3,5] succeeds");
+    expect(out.find("\"expression\": \"1d6[3,5]\"") != std::string::npos,
+           "odds json reports range condition");
+    expect(out.find("\"value\": 0, \"weight\": 3") != std::string::npos,
+           "1d6[3,5] counts misses");
+    expect(out.find("\"value\": 1, \"weight\": 3") != std::string::npos,
+           "1d6[3,5] counts hits");
+    expect(out.find("\"value\": 2,") == std::string::npos, "1d6[3,5] is a 0/1 check");
+    expect(run_dice("odds '2d6[8,10]'", out, err) == 0, "odds 2d6[8,10] succeeds");
+    expect(out.find("\"expression\": \"2d6[8,10]\"") != std::string::npos,
+           "odds json reports summed range condition");
+    expect(run_dice("odds '3(1d6[4,6])'", out, err) == 0, "odds 3(1d6[4,6]) succeeds");
+    expect(out.find("\"expression\": \"3(1d6[4,6])\"") != std::string::npos,
+           "odds json reports range success count");
+    expect(run_dice("odds '1d20+5[13,18]'", out, err) == 0, "odds additive range succeeds");
+    expect(out.find("\"expression\": \"(1d20+5)[13,18]\"") != std::string::npos,
+           "odds json reports additive range");
+    expect(run_dice("odds '1d6[5,3]'", out, err) == 1, "reversed range condition exits 1");
+    expect(!err.empty(), "reversed range condition writes stderr");
+    expect(run_dice("odds '4d6k2-4'", out, err) == 0, "odds 4d6k2-4 succeeds");
+    expect(out.find("\"expression\": \"4d6k2,3,4\"") != std::string::npos,
+           "odds json reports keep rank span as a list");
+    expect(out.find("\"value\": 3,") != std::string::npos, "4d6k2-4 includes 3");
+    expect(out.find("\"value\": -3,") == std::string::npos, "4d6k2-4 is not keep then subtract");
+    expect(run_dice("odds '4d6k2,3,4'", out, err) == 0, "odds 4d6k2,3,4 succeeds");
+    expect(out.find("\"expression\": \"4d6k2,3,4\"") != std::string::npos,
+           "keep rank list still saves as a list");
+    expect(run_dice("odds '4d6kh2-4'", out, err) == 0, "odds 4d6kh2-4 succeeds");
+    expect(out.find("\"expression\": \"4d6k2,3,4\"") != std::string::npos,
+           "4d6kh2-4 saves as the high rank list");
+    expect(run_dice("odds '4d6kl2-4'", out, err) == 0, "odds 4d6kl2-4 succeeds");
+    expect(out.find("\"expression\": \"4d6kl2,3,4\"") != std::string::npos,
+           "4d6kl2-4 saves as the low rank list");
+    expect(run_dice("odds '(4d6k2)-4'", out, err) == 0, "odds (4d6k2)-4 succeeds");
+    expect(out.find("\"expression\": \"(4d6k2)-4\"") != std::string::npos,
+           "keep then subtract saves with parentheses");
+    expect(out.find("\"value\": -3,") != std::string::npos, "(4d6k2)-4 still subtracts");
+    expect(run_dice("odds '4d6k4-2'", out, err) == 1, "reversed keep rank span exits 1");
+    expect(!err.empty(), "reversed keep rank span writes stderr");
     expect(run_dice("odds '1d6+1d6>=4'", out, err) == 0, "odds sum then comparison succeeds");
     expect(out.find("\"expression\": \"(1d6+1d6)>=4\"") != std::string::npos,
            "odds json reports sum then comparison");

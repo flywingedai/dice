@@ -44,12 +44,13 @@ dice --version
 
 `dice roll` prints every contributing face, then the total. `dice odds` and `dice analyze` print JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll`, `odds`, and `analyze` use `int`.
 
-Quote expressions that contain `>`, `<`, `!`, `{`, or `}`:
+Quote expressions that contain `>`, `<`, `!`, `{`, `}`, `[`, or `]`:
 
 ```bash
 dice odds '2d6>10'
 dice roll '(2d6)!>=10'
 dice odds 'd{1:1,6:2}'
+dice odds '1d6[3,5]'
 ```
 
 ## Notation
@@ -72,6 +73,11 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `1d20+5>=13` | Check the additive total |
 | `2d6-1>=10` | Check the subtracted total |
 | `1d6==6` | Also `<=`, `>`, `<`, `!=` |
+| `1d6[3,5]` | Check the total is in `[3, 5]` |
+| `2d6[8,10]` | Check the sum is in `[8, 10]` |
+| `1d20+5[13,18]` | Check the additive total |
+| `3(1d6[4,6])` | Count range successes |
+| `1d6[3,3]` | Same check as `1d6==3` |
 | `3(1d6>=4)` | Count successes |
 | `(1d6>=4)+1` | Add 1 to a success check |
 | `1d6+(1d6>=4)` | Add a die to a success check |
@@ -79,11 +85,16 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `2d20kl1` | Keep the lowest |
 | `3d20k2` | Keep the second-highest |
 | `4d6k2,3` | Keep those ranks |
+| `4d6k2-4` | Keep highest ranks 2, 3, and 4 |
+| `4d6kh2-4` | Same as `4d6k2-4` |
+| `4d6kl2-4` | Keep lowest ranks 2, 3, and 4 |
+| `6d6k2-4,6` | Keep ranks 2, 3, 4, and 6 |
+| `(4d6k2)-4` | Subtract 4 after keep |
 | `(2d6)!>=10` | Reroll and add while the latest `2d6` is at least 10 |
 | `1d6!==6` | Reroll and add while the latest `1d6` equals 6 |
 | `(2d6)!3>=10` | Explode at most 3 times |
 
-Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*` binds tighter than `+` and `-`. Comparisons bind last, so `1d20+5>=13` checks the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, and `1d6+(1d6>=4)`. Unparenthesized `1d6>=4+1` is rejected, and `1d6+1d6>=4` checks the sum of both dice.
+Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*` binds tighter than `+` and `-`. Comparisons and range conditions bind last, so `1d20+5>=13` and `1d20+5[13,18]` check the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison or range when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, `1d6+(1d6>=4)`, and `3(1d6[4,6])`. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected, and `1d6+1d6>=4` checks the sum of both dice. Keep-rank spans use `-` inside the keep suffix, so subtract after keep with parentheses, as in `(4d6k2)-4`.
 
 A condition still prints the faces that were rolled. The total is `0` or `1`.
 

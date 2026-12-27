@@ -731,7 +731,10 @@ private:
                         if (i != 0) {
                             out += '+';
                         }
-                        if (child.kind == Kind::condition) {
+                        const bool wrap_keep =
+                            child.kind == Kind::keep && i + 1 < parts.size() &&
+                            parts[i + 1]->kind == Kind::constant && parts[i + 1]->value < 0;
+                        if (child.kind == Kind::condition || wrap_keep) {
                             out += '(';
                             out += print_node(child);
                             out += ')';
@@ -753,9 +756,6 @@ private:
                 return std::to_string(node.count) + "(" + print_node(child) + ")";
             }
             case Kind::condition: {
-                if (node.cond == Cond::range) {
-                    throw Error("cannot save a range condition");
-                }
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
                 const bool wrap = child.kind == Kind::sum || child.kind == Kind::multiply ||
@@ -763,6 +763,10 @@ private:
                                    !is_die_kind(child.children.front()->kind));
                 if (wrap) {
                     body = "(" + body + ")";
+                }
+                if (node.cond == Cond::range) {
+                    return body + "[" + std::to_string(node.value) + "," +
+                           std::to_string(node.range_hi) + "]";
                 }
                 return body + cond_text(node.cond) + std::to_string(node.value);
             }

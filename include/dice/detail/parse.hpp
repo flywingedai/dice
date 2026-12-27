@@ -209,6 +209,17 @@ private:
         } else if (peek() == '<') {
             get();
             cond = Cond::lt;
+        } else if (peek() == '[') {
+            get();
+            const int lo = parse_signed_int();
+            if (!consume(',')) {
+                throw Error("expected ',' in range condition");
+            }
+            const int hi = parse_signed_int();
+            if (!consume(']')) {
+                throw Error("missing ']' in range condition");
+            }
+            return roll.success_range(lo, hi);
         } else {
             return roll;
         }
@@ -305,7 +316,8 @@ private:
             high = peek() == 'k' && text_[pos_ + 1] == 'h';
             pos_ += 2;
             if (std::isdigit(static_cast<unsigned char>(peek())) &&
-                (pos_ + 1 >= text_.size() || text_[pos_ + 1] != ',')) {
+                (pos_ + 1 >= text_.size() ||
+                 (text_[pos_ + 1] != ',' && text_[pos_ + 1] != '-'))) {
                 ranks = consecutive_ranks(parse_int());
             } else {
                 ranks = parse_rank_list();
@@ -317,11 +329,30 @@ private:
         return roll.keep(times, ranks, high);
     }
 
+    void append_rank_item(std::vector<int>& ranks) {
+        const int lo = parse_int();
+        if (!consume('-')) {
+            ranks.push_back(lo);
+            return;
+        }
+        const int hi = parse_int();
+        if (lo > hi) {
+            throw Error("keep rank span requires lo <= hi");
+        }
+        const long long width = static_cast<long long>(hi) - lo + 1;
+        if (width > max_keep_times) {
+            throw Error("keep rank is out of range");
+        }
+        for (int rank = lo; rank <= hi; ++rank) {
+            ranks.push_back(rank);
+        }
+    }
+
     std::vector<int> parse_rank_list() {
         std::vector<int> ranks;
-        ranks.push_back(parse_int());
+        append_rank_item(ranks);
         while (consume(',')) {
-            ranks.push_back(parse_int());
+            append_rank_item(ranks);
         }
         return ranks;
     }
