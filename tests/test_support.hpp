@@ -1,9 +1,11 @@
 #pragma once
 
+#include "dice/bigint.hpp"
 #include "dice/detail/hooks.hpp"
 #include "dice/detail/roll.hpp"
-#include "dice/round_mode.hpp"
 #include "dice/error.hpp"
+#include "dice/long_double.hpp"
+#include "dice/round_mode.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +13,7 @@
 #include <limits>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -1056,6 +1059,86 @@ void test_semantic_round_trips(Parse parse, Save save) {
     semantic_round_trip("2147483647+(1+-1)");
     semantic_round_trip("-2147483648+(-1+1)");
     semantic_round_trip("(2d20kh1>=15)>=1");
+}
+
+/// URBG with range [0, 5] so `uniform_int_distribution(1, 6)` maps 0→1 … 5→6.
+struct ScriptedD6Rng {
+    std::vector<int> faces;
+    std::size_t index = 0;
+    using result_type = std::uint32_t;
+    static constexpr result_type min() { return 0; }
+    static constexpr result_type max() { return 5; }
+    result_type operator()() {
+        const int face = index < faces.size() ? faces[index++] : faces.back();
+        return static_cast<result_type>(face);
+    }
+};
+
+static ScriptedD6Rng rng_with_faces(std::vector<int> faces) {
+    for (int face : faces) {
+        expect(face >= 0 && face <= 5, "scripted d6 rng face fits [0, 5]");
+    }
+    ScriptedD6Rng rng;
+    rng.faces = std::move(faces);
+    return rng;
+}
+
+template <class Roll, class ParseFn>
+void test_explode_completeness(ParseFn parse) {
+    auto throws_error = [](auto&& fn) {
+        try {
+            fn();
+            return false;
+        } catch (const dice::Error&) {
+            return true;
+        }
+    };
+
+    const auto inner_meta = parse("1d6!==6").odds_with_metadata();
+    expect(!inner_meta.complete, "inner unlimited explode on equals is incomplete");
+    int inner_max = std::numeric_limits<int>::min();
+    for (const auto& entry : inner_meta.dist.entries()) {
+        inner_max = std::max(inner_max, entry.data);
+    }
+    expect(inner_meta.dist.size() > 0, "inner unlimited explode has truncated support");
+    if constexpr (std::is_same_v<Roll, dice::bigint::Roll>) {
+        bool all_le_1000 = true;
+        for (const auto& entry : inner_meta.dist.entries()) {
+            if (entry.data > 1000) {
+                all_le_1000 = false;
+            }
+        }
+        expect(all_le_1000, "issue #45 int inner proxy still matches outer <=1000");
+        expect(inner_max == 954, "issue #45 int inner proxy tops out at 954");
+    }
+
+    const auto nested = parse("(1d6!==6)!<=1000");
+    expect(nested.odds_with_metadata().complete == false, "issue #45 nested explode odds incomplete");
+    expect(!throws_error([&] { (void)nested.odds(); }), "issue #45 nested explode odds finish");
+    expect(!throws_error([&] { (void)nested.mean(); }), "issue #45 nested explode mean is approximate");
+    expect(throws_error([&] { (void)parse("1d1!>=1").odds(); }), "proven always-true explode odds throw");
+    expect(throws_error([&] { (void)parse("1d6!>=1").odds(); }),
+           "full-support d6 explode on >=1 still throws");
+
+    expect(parse("2d6").odds_complete(), "simple roll odds are complete");
+    expect(parse("1d6!3==6").odds_complete(), "explicit explode cap stays complete");
+
+    std::vector<int> six_then_one(167, 5);
+    six_then_one.push_back(0);
+    auto scripted = rng_with_faces(std::move(six_then_one));
+    const auto outcome = nested.roll(scripted);
+    expect(outcome.total == 1003, "issue #45 scripted nested roll totals 1003");
+    expect(outcome.dice.size() == 168, "issue #45 scripted nested roll records 168 faces");
+
+    if constexpr (std::is_same_v<Roll, dice::long_double::Roll>) {
+        const auto nested_hi = parse("(1d6!==6)!<=2500");
+        expect(!nested_hi.odds_with_metadata().complete, "float nested explode odds incomplete");
+        std::vector<int> long_run(417, 5);
+        long_run.push_back(0);
+        auto hi_scripted = rng_with_faces(std::move(long_run));
+        const auto hi_outcome = nested_hi.roll(hi_scripted);
+        expect(hi_outcome.total == 2503, "float nested scripted roll exceeds outer <=2500");
+    }
 }
 
 template <class ParseFn>

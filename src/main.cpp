@@ -151,14 +151,17 @@ std::string json_escape(std::string_view text) {
 
 template <class Roll>
 void print_odds(const Roll& roll, Mode mode) {
-    auto dist = roll.odds();
+    auto meta = roll.odds_with_metadata();
+    auto dist = std::move(meta.dist);
+    const bool complete = meta.complete;
     auto entries = dist.entries();
     std::sort(entries.begin(), entries.end(),
               [](const auto& left, const auto& right) { return left.data < right.data; });
 
     std::cout << "{\n"
               << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
-              << "  \"expression\": " << json_escape(roll.str()) << ",\n";
+              << "  \"expression\": " << json_escape(roll.str()) << ",\n"
+              << "  \"complete\": " << (complete ? "true" : "false") << ",\n";
     if constexpr (std::is_same_v<typename Roll::odds_type, dice::bigint::Odds>) {
         std::cout << "  \"total\": " << odds::bigint_string(dist.total())
                   << ",\n  \"outcomes\": [";
@@ -210,6 +213,7 @@ void print_analyze(const Roll& roll, Mode mode, const std::vector<long double>& 
     std::cout << "{\n"
               << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
               << "  \"expression\": " << json_escape(roll.str()) << ",\n"
+              << "  \"complete\": " << (roll.odds_complete() ? "true" : "false") << ",\n"
               << "  \"mean\": ";
     print_stat(mu);
     std::cout << ",\n  \"median\": " << mid << ",\n  \"stddev\": ";

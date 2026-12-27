@@ -99,7 +99,7 @@ dice roll '3d6>=10'
 # total 1
 ```
 
-Unlimited explode throws when every inner outcome still matches the condition (`1d1!>=1`); an explicit cap still works (`1d1!3>=1`). For `odds` and `analyze`, explode without a count builds only until the odds table would exceed 800 outcomes in `int` mode or 2000 in `float` mode (truncation, not a roll stop). `dice roll` keeps rerolling until the condition fails.
+Unlimited explode throws when the full inner support proves every outcome still matches the condition (`1d1!>=1`); a truncated odds table alone does not prove that. An explicit cap still works (`1d1!3>=1`). For `odds` and `analyze`, explode without a count builds only until the odds table would exceed 800 outcomes in `int` mode or 2000 in `float` mode (truncation, not a roll stop). When a truncated inner proxy lists only outcomes that still match the explode condition (no stop outcome in the table), odds building stops immediately and folds that exploding mass into the finished table; that result is incomplete and approximate. JSON and `odds_with_metadata()` / `odds_complete()` report `"complete": false` when truncation may omit mass, and mean/median/stddev/percents are approximate in that case. `dice roll` keeps rerolling until the condition fails or the 100000-explosion safety cap throws.
 
 ## Limits
 
@@ -113,6 +113,7 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 {
   "mode": "int",
   "expression": "2d6",
+  "complete": true,
   "total": 36,
   "outcomes": [
     {"value": 2, "weight": 1, "percent": 2.778},
@@ -136,6 +137,7 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 {
   "mode": "float",
   "expression": "1d6",
+  "complete": true,
   "total": 100,
   "outcomes": [
     {"value": 1, "percent": 16.67},
@@ -150,12 +152,13 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 
 ## Analyze output
 
-`dice analyze <expr>` prints mean, median, stddev, and the 1σ band. Extra positive `sd` arguments add those bands. The 1σ band is always first; later bands follow the extra arguments in the order given, and each `sd` is printed once. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output.
+`dice analyze <expr>` prints mean, median, stddev, and the 1σ band. Extra positive `sd` arguments add those bands. The 1σ band is always first; later bands follow the extra arguments in the order given, and each `sd` is printed once. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output. When `"complete"` is false, those statistics describe only the truncated table shown by `odds`, not necessarily the true distribution.
 
 ```json
 {
   "mode": "int",
   "expression": "2d6",
+  "complete": true,
   "mean": 7,
   "median": 7,
   "stddev": 2.415,
@@ -180,8 +183,10 @@ auto ceiling =
     dice::bigint::constant(-5).divide(dice::bigint::constant(2), dice::RoundMode::ceiling);
 auto loaded = dice::bigint::weighted({{1, 1}, {6, 2}});
 auto hit = dice::bigint::parse("2d20kh1");
+auto table = hit.odds_with_metadata();
 auto mid = hit.median();
 auto spread = hit.stddev();
+bool exact_odds = table.complete;
 ```
 
 `#include <dice/long_double.hpp>` selects the float backend. `#include <dice/dice.hpp>` includes both.

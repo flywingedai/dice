@@ -189,6 +189,16 @@ int main(int argc, char** argv) {
     expect(!err.empty(), "always-true explode odds writes stderr");
     expect(run_dice("roll '1d1!>=1'", out, err) == 1, "always-true explode roll exits 1");
     expect(!err.empty(), "always-true explode roll writes stderr");
+    expect(run_dice("odds '(1d6!==6)!<=1000'", out, err) == 0,
+           "issue #45 nested unlimited explode odds succeeds");
+    expect(out.find("\"complete\": false") != std::string::npos,
+           "issue #45 nested explode odds reports incomplete");
+    expect(run_dice("analyze '(1d6!==6)!<=1000'", out, err) == 0,
+           "issue #45 nested explode analyze succeeds");
+    expect(out.find("\"complete\": false") != std::string::npos,
+           "issue #45 nested explode analyze reports incomplete");
+    expect(run_dice("odds 2d6", out, err) == 0 && out.find("\"complete\": true") != std::string::npos,
+           "odds json reports complete for finite tables");
     expect(run_dice("odds '1d1!3>=1'", out, err) == 0, "finite always-true explode odds succeeds");
     expect(out.find("\"value\": 4") != std::string::npos, "finite always-true explode totals 4");
 
