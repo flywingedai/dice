@@ -194,8 +194,8 @@ void require_finite(long double value, const char* what) {
     }
 }
 
-template <class Roll>
-double band_percent(const Roll& roll, long double low, long double high) {
+template <class Odds>
+double band_percent(const Odds& dist, long double low, long double high) {
     const long double lo = std::ceil(low);
     const long double hi = std::floor(high);
     if (lo > hi || lo > static_cast<long double>(std::numeric_limits<int>::max()) ||
@@ -208,7 +208,7 @@ double band_percent(const Roll& roll, long double low, long double high) {
     const int hi_i = hi > static_cast<long double>(std::numeric_limits<int>::max())
                          ? std::numeric_limits<int>::max()
                          : static_cast<int>(hi);
-    return 100.0 * roll.range(lo_i, hi_i);
+    return 100.0 * dice::detail::range_fraction_from_odds_table(dist, lo_i, hi_i);
 }
 
 struct AnalyzeBand {
@@ -218,8 +218,8 @@ struct AnalyzeBand {
     double percent;
 };
 
-template <class Roll>
-std::vector<AnalyzeBand> analyze_bands(const Roll& roll, long double mu, long double sigma,
+template <class Odds>
+std::vector<AnalyzeBand> analyze_bands(const Odds& dist, long double mu, long double sigma,
                                        const std::vector<long double>& sds) {
     require_finite(mu, "analyze mean");
     require_finite(sigma, "analyze stddev");
@@ -232,7 +232,7 @@ std::vector<AnalyzeBand> analyze_bands(const Roll& roll, long double mu, long do
         const long double high = mu + sd * sigma;
         require_finite(low, "analyze band bound");
         require_finite(high, "analyze band bound");
-        const double percent = band_percent(roll, low, high);
+        const double percent = band_percent(dist, low, high);
         if (!std::isfinite(percent)) {
             fail("analyze band percent is not representable");
         }
@@ -243,16 +243,18 @@ std::vector<AnalyzeBand> analyze_bands(const Roll& roll, long double mu, long do
 
 template <class Roll>
 std::string render_analyze_json(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
-    const long double mu = roll.mean();
-    const int mid = roll.median();
-    const long double sigma = roll.stddev();
-    const std::vector<AnalyzeBand> bands = analyze_bands(roll, mu, sigma, sds);
+    auto meta = roll.odds_with_metadata();
+    const auto& dist = meta.dist;
+    const long double mu = dice::detail::mean_from_odds_table(dist);
+    const int mid = dice::detail::median_from_odds_table(dist);
+    const long double sigma = dice::detail::stddev_from_odds_table(dist);
+    const std::vector<AnalyzeBand> bands = analyze_bands(dist, mu, sigma, sds);
 
     std::ostringstream json;
     json << "{\n"
          << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
          << "  \"expression\": " << json_escape(roll.str()) << ",\n"
-         << "  \"complete\": " << (roll.odds_complete() ? "true" : "false") << ",\n"
+         << "  \"complete\": " << (meta.complete ? "true" : "false") << ",\n"
          << "  \"mean\": ";
     append_stat(json, mu);
     json << ",\n  \"median\": " << mid << ",\n  \"stddev\": ";

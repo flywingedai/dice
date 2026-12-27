@@ -269,18 +269,29 @@ public:
 
     /// Exact odds table plus whether unlimited-explode truncation may omit outcomes.
     OddsWithMetadata odds_with_metadata() const {
+#ifdef DICE_COUNT_ODDS_BUILDS
+        ++odds_build_counter();
+#endif
         OddsBuild build = build_odds_meta(*node_);
         const bool complete = build.complete;
         return {checked_odds(std::move(build.dist)), complete};
     }
 
     Odds odds() const {
+#ifdef DICE_COUNT_ODDS_BUILDS
+        ++odds_build_counter();
+#endif
         OddsBuild build = build_odds_meta(*node_);
         return checked_odds(std::move(build.dist));
     }
 
     /// False when unlimited-explode truncation may omit outcomes; stats from `odds()` are approximate.
-    bool odds_complete() const { return build_odds_meta(*node_).complete; }
+    bool odds_complete() const {
+#ifdef DICE_COUNT_ODDS_BUILDS
+        ++odds_build_counter();
+#endif
+        return build_odds_meta(*node_).complete;
+    }
 
     int sample() const { return sample(default_engine()); }
 
@@ -305,74 +316,10 @@ public:
     long double mean() const { return mean_from_odds_table(odds()); }
 
     /// Smallest total whose cumulative mass is at least 50%.
-    int median() const {
-        const Odds dist = odds();
-        using Weight = std::decay_t<decltype(dist.total())>;
-        const Weight& total = dist.total();
-        if constexpr (std::is_same_v<Weight, odds::BigInt>) {
-            if (total.is_zero()) {
-                throw Error("median of an empty roll");
-            }
-            auto entries = dist.entries();
-            std::sort(entries.begin(), entries.end(),
-                      [](const auto& left, const auto& right) { return left.data < right.data; });
-            Weight cumulative{};
-            for (const auto& entry : entries) {
-                cumulative = weight_add(cumulative, entry.weight);
-                if (weight_reaches_median_mass(cumulative, total)) {
-                    return entry.data;
-                }
-            }
-            return entries.back().data;
-        } else {
-            const long double total_ld = weight_to_long_double(total);
-            if (total_ld == 0.0L) {
-                throw Error("median of an empty roll");
-            }
-            auto entries = dist.entries();
-            std::sort(entries.begin(), entries.end(),
-                      [](const auto& left, const auto& right) { return left.data < right.data; });
-            long double cumulative = 0.0L;
-            const long double half = total_ld / 2.0L;
-            for (const auto& entry : entries) {
-                cumulative += weight_to_long_double(entry.weight);
-                if (cumulative >= half) {
-                    return entry.data;
-                }
-            }
-            return entries.back().data;
-        }
-    }
+    int median() const { return median_from_odds_table(odds()); }
 
     /// Population standard deviation of the total.
-    long double stddev() const {
-        const Odds dist = odds();
-        using Weight = std::decay_t<decltype(dist.total())>;
-        const Weight& total = dist.total();
-        if constexpr (std::is_same_v<Weight, odds::BigInt>) {
-            if (total.is_zero()) {
-                throw Error("stddev of an empty roll");
-            }
-        } else if (weight_to_long_double(total) == 0.0L) {
-            throw Error("stddev of an empty roll");
-        }
-        const long double mu = mean_from_odds_table(dist);
-        if constexpr (std::is_same_v<Weight, odds::BigInt>) {
-            long double sq = 0.0L;
-            for (const auto& entry : dist.entries()) {
-                const long double delta = static_cast<long double>(entry.data) - mu;
-                sq += delta * delta * weight_fraction_as_double(entry.weight, total);
-            }
-            return std::sqrt(sq);
-        }
-        const long double total_ld = weight_to_long_double(total);
-        long double sq = 0.0L;
-        for (const auto& entry : dist.entries()) {
-            const long double delta = static_cast<long double>(entry.data) - mu;
-            sq += delta * delta * weight_to_long_double(entry.weight);
-        }
-        return std::sqrt(sq / total_ld);
-    }
+    long double stddev() const { return stddev_from_odds_table(odds()); }
 
     double at_least(int threshold) const {
         return probability([&](int value) { return value >= threshold; });

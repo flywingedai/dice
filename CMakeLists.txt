@@ -90,6 +90,7 @@ if(DICE_BUILD_TESTS)
     add_executable(dice_bigint_test tests/bigint_test.cpp)
     target_link_libraries(dice_bigint_test PRIVATE dice)
     target_include_directories(dice_bigint_test PRIVATE tests)
+    target_compile_definitions(dice_bigint_test PRIVATE DICE_COUNT_ODDS_BUILDS)
     dice_enable_warnings(dice_bigint_test)
 
     add_executable(dice_long_double_test tests/long_double_test.cpp)
