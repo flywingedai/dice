@@ -15,7 +15,6 @@
 #include <memory>
 #include <optional>
 #include <random>
-#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -602,7 +601,51 @@ private:
         return Odds{IntHash{}, {}, {}, {}, SumConvolve{}};
     }
 
+    struct OddsBuild {
+        Odds dist;
+        bool complete = true;
+    };
+
     static Odds build_odds(const Node& node) {
+        return checked_odds(std::move(build_odds_meta(node).dist));
+    }
+
+    static bool divisor_certified_positive(const Node& node) {
+        if (node.kind != Kind::explode || node.count >= 0) {
+            return false;
+        }
+        const Node& child = *node.children.front();
+        if (child.kind == Kind::die) {
+            return child.sides >= 1;
+        }
+        if (child.kind == Kind::weighted) {
+            if (child.faces.empty()) {
+                return false;
+            }
+            for (const auto& [face, weight] : child.faces) {
+                (void)weight;
+                if (face < 1) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    static void validate_divisor(const OddsBuild& build, const Node& node) {
+        for (const auto& entry : build.dist.entries()) {
+            if (entry.data == 0) {
+                throw Error("division by zero");
+            }
+        }
+        if (build.complete || divisor_certified_positive(node)) {
+            return;
+        }
+        throw Error("cannot validate divisor for division");
+    }
+
+    static OddsBuild build_odds_meta(const Node& node) {
         switch (node.kind) {
             case Kind::die: {
                 Odds dist = make_odds();
@@ -610,7 +653,7 @@ private:
                 for (int face = 1; face <= node.sides; ++face) {
                     check_status(dist.add(face, one), "die odds");
                 }
-                return dist;
+                return {std::move(dist), true};
             }
             case Kind::weighted: {
                 Odds dist = make_odds();
@@ -618,72 +661,87 @@ private:
                 for (const auto& [face, weight] : node.faces) {
                     check_status(dist.add(face, int_weight<Weight>(weight)), "weighted die odds");
                 }
-                return dist;
+                return {std::move(dist), true};
             }
             case Kind::constant: {
                 Odds dist = make_odds();
                 check_status(dist.add(node.value, unit_weight<std::decay_t<decltype(dist.total())>>()),
                              "constant odds");
-                return dist;
+                return {std::move(dist), true};
             }
             case Kind::sum: {
-                Odds dist = build_odds(*node.children.front());
+                OddsBuild dist = build_odds_meta(*node.children.front());
                 for (std::size_t i = 1; i < node.children.size(); ++i) {
-                    check_status(dist.convolve(build_odds(*node.children[i])), "sum odds");
-                    dist = checked_odds(std::move(dist));
+                    OddsBuild next = build_odds_meta(*node.children[i]);
+                    check_status(dist.dist.convolve(next.dist), "sum odds");
+                    dist.dist = checked_odds(std::move(dist.dist));
+                    dist.complete = dist.complete && next.complete;
                 }
                 return dist;
             }
-            case Kind::subtract:
-                return difference_odds(checked_odds(build_odds(*node.children.front())),
-                                       checked_odds(build_odds(*node.children.back())));
+            case Kind::subtract: {
+                OddsBuild left = build_odds_meta(*node.children.front());
+                OddsBuild right = build_odds_meta(*node.children.back());
+                return {difference_odds(checked_odds(left.dist), checked_odds(right.dist)),
+                        left.complete && right.complete};
+            }
             case Kind::repeat: {
-                Odds child = build_odds(*node.children.front());
-                Odds dist = child.copy();
+                OddsBuild child = build_odds_meta(*node.children.front());
+                Odds dist = child.dist.copy();
                 for (int i = 1; i < node.count; ++i) {
-                    check_status(dist.convolve(child), "repeat odds");
+                    check_status(dist.convolve(child.dist), "repeat odds");
                     dist = checked_odds(std::move(dist));
                 }
-                return dist;
+                return {std::move(dist), child.complete};
             }
             case Kind::condition: {
-                Odds dist = build_odds(*node.children.front());
-                check_status(dist.extend([&](const auto& entry) {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                check_status(inner.dist.extend([&](const auto& entry) {
                                  return matches(node.cond, entry.data, node.value, node.range_hi) ? 1
                                                                                                   : 0;
                              }),
                              "condition odds");
-                return dist;
+                return {std::move(inner.dist), inner.complete};
             }
-            case Kind::keep:
-                return keep_odds(build_odds(*node.children.front()), node.count, node.ranks,
-                                 node.keep_high);
-            case Kind::explode:
-                return explode_odds(build_odds(*node.children.front()), node.cond, node.value,
-                                    node.count);
+            case Kind::keep: {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                return {keep_odds(inner.dist, node.count, node.ranks, node.keep_high),
+                        inner.complete};
+            }
+            case Kind::explode: {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                OddsBuild exploded =
+                    explode_odds_meta(inner.dist, node.cond, node.value, node.count);
+                exploded.complete = inner.complete && exploded.complete;
+                return exploded;
+            }
             case Kind::multiply: {
                 if (node.children.size() == 2) {
-                    return product_odds(checked_odds(build_odds(*node.children.front())),
-                                      checked_odds(build_odds(*node.children.back())));
+                    OddsBuild left = build_odds_meta(*node.children.front());
+                    OddsBuild right = build_odds_meta(*node.children.back());
+                    return {product_odds(checked_odds(left.dist), checked_odds(right.dist)),
+                            left.complete && right.complete};
                 }
                 if (const std::optional<int> folded = constant_value(node)) {
                     Odds dist = make_odds();
                     check_status(dist.add(*folded, unit_weight<std::decay_t<decltype(dist.total())>>()),
                                  "multiply odds");
-                    return dist;
+                    return {std::move(dist), true};
                 }
-                Odds dist = build_odds(*node.children.front());
-                check_status(dist.extend([&](const auto& entry) {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                check_status(inner.dist.extend([&](const auto& entry) {
                                  return scaled_total(entry.data, node.value);
                              }),
                              "multiply odds");
-                return dist;
+                return {std::move(inner.dist), inner.complete};
             }
             case Kind::divide: {
-                ensure_divisor_nonzero(*node.children.back());
-                return quotient_odds(checked_odds(build_odds(*node.children.front())),
-                                     checked_odds(build_odds(*node.children.back())),
-                                     node.divide_round);
+                OddsBuild divisor = build_odds_meta(*node.children.back());
+                validate_divisor(divisor, *node.children.back());
+                OddsBuild dividend = build_odds_meta(*node.children.front());
+                return {quotient_odds(checked_odds(dividend.dist), checked_odds(divisor.dist),
+                                      node.divide_round),
+                        dividend.complete && divisor.complete};
             }
         }
         throw Error("unknown roll kind");
@@ -727,128 +785,43 @@ private:
         return dist;
     }
 
-    enum class DivisorZero { never, possible, uncertain };
-
-    struct ValueSupport {
-        std::set<int> values;
-        bool complete = true;
-    };
-
-    static void add_support_value(ValueSupport& support, int value) {
-        support.values.insert(value);
-        if (support.values.size() > max_odds_entries) {
-            support.complete = false;
-        }
-    }
-
-    static ValueSupport intersect_support(ValueSupport left, ValueSupport right) {
-        ValueSupport out;
-        out.complete = left.complete && right.complete;
-        if (!left.complete || !right.complete) {
-            if (left.values.size() * right.values.size() > max_odds_entries) {
-                out.complete = false;
-            }
-        }
-        for (int a : left.values) {
-            for (int b : right.values) {
-                add_support_value(out, a + b);
-            }
-        }
-        return out;
-    }
-
-    static ValueSupport subtract_support(ValueSupport left, ValueSupport right) {
-        ValueSupport out;
-        out.complete = left.complete && right.complete;
-        if (!left.complete || !right.complete) {
-            if (left.values.size() * right.values.size() > max_odds_entries) {
-                out.complete = false;
-            }
-        }
-        for (int a : left.values) {
-            for (int b : right.values) {
-                add_support_value(out, a - b);
-            }
-        }
-        return out;
-    }
-
-    static ValueSupport multiply_support(ValueSupport left, ValueSupport right) {
-        ValueSupport out;
-        out.complete = left.complete && right.complete;
-        if (!left.complete || !right.complete) {
-            if (left.values.size() * right.values.size() > max_odds_entries) {
-                out.complete = false;
-            }
-        }
-        for (int a : left.values) {
-            for (int b : right.values) {
-                add_support_value(out, scaled_total(a, b));
-            }
-        }
-        return out;
-    }
-
-    static ValueSupport scale_support(ValueSupport inner, int factor) {
-        ValueSupport out;
-        out.complete = inner.complete;
-        for (int value : inner.values) {
-            add_support_value(out, scaled_total(value, factor));
-        }
-        return out;
-    }
-
-    static bool support_always_explodes(const ValueSupport& inner, Cond cond, int threshold) {
-        if (inner.values.empty()) {
-            return false;
-        }
-        for (int value : inner.values) {
-            if (!matches(cond, value, threshold, 0)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    static ValueSupport explode_support(const ValueSupport& inner, Cond cond, int threshold,
-                                        int max_explosions) {
-        std::set<int> finished;
-        std::set<int> exploding;
-        for (int value : inner.values) {
-            if (matches(cond, value, threshold, 0)) {
-                exploding.insert(value);
+    static OddsBuild explode_odds_meta(const Odds& inner, Cond cond, int threshold,
+                                       int max_explosions) {
+        Odds finished = make_odds();
+        Odds exploding = make_odds();
+        for (const auto& entry : inner.entries()) {
+            if (matches(cond, entry.data, threshold, 0)) {
+                check_status(exploding.add(entry.data, entry.weight), "explode odds");
             } else {
-                finished.insert(value);
+                check_status(finished.add(entry.data, entry.weight), "explode odds");
             }
         }
 
         constexpr int safety_cap = 100000;
         const bool software_limit = max_explosions < 0;
-        bool complete = inner.complete;
-        if (software_limit && support_always_explodes(inner, cond, threshold)) {
+        bool complete = true;
+        if (software_limit && always_explodes(inner, cond, threshold)) {
             throw Error("explode condition is always true");
         }
-
         int explosions = 0;
-        while (!exploding.empty()) {
+        while (exploding.size() > 0) {
             if (!software_limit && explosions >= max_explosions) {
-                complete = false;
                 break;
             }
             if (software_limit && explosions >= safety_cap) {
                 complete = false;
                 break;
             }
-
-            std::set<int> next_finished = finished;
-            std::set<int> next_exploding;
-            for (int pending : exploding) {
-                for (int roll : inner.values) {
-                    const int total = pending + roll;
-                    if (matches(cond, roll, threshold, 0)) {
-                        next_exploding.insert(total);
+            Odds next_finished = finished.copy();
+            check_status(next_finished.scale(inner.total()), "explode odds");
+            Odds next_exploding = make_odds();
+            for (const auto& pending : exploding.entries()) {
+                for (const auto& roll : inner.entries()) {
+                    const int total = pending.data + roll.data;
+                    if (matches(cond, roll.data, threshold, 0)) {
+                        add_scaled(next_exploding, total, pending.weight, roll.weight);
                     } else {
-                        next_finished.insert(total);
+                        add_scaled(next_finished, total, pending.weight, roll.weight);
                     }
                 }
             }
@@ -856,373 +829,20 @@ private:
                 complete = false;
                 break;
             }
-            finished = std::move(next_finished);
-            exploding = std::move(next_exploding);
-            ++explosions;
-        }
-
-        if (!exploding.empty()) {
-            complete = false;
-            for (int value : exploding) {
-                finished.insert(value);
-            }
-        }
-
-        return ValueSupport{finished, complete};
-    }
-
-    static ValueSupport value_support(const Node& node) {
-        switch (node.kind) {
-            case Kind::die: {
-                ValueSupport out;
-                for (int face = 1; face <= node.sides; ++face) {
-                    add_support_value(out, face);
-                }
-                return out;
-            }
-            case Kind::weighted: {
-                ValueSupport out;
-                for (const auto& [face, weight] : node.faces) {
-                    (void)weight;
-                    add_support_value(out, face);
-                }
-                return out;
-            }
-            case Kind::constant:
-                return ValueSupport{{node.value}, true};
-            case Kind::sum: {
-                ValueSupport out{{}, true};
-                for (const auto& child : node.children) {
-                    out = intersect_support(out, value_support(*child));
-                }
-                return out;
-            }
-            case Kind::subtract:
-                return subtract_support(value_support(*node.children.front()),
-                                        value_support(*node.children.back()));
-            case Kind::multiply:
-                if (node.children.size() == 2) {
-                    return multiply_support(value_support(*node.children.front()),
-                                            value_support(*node.children.back()));
-                }
-                if (const std::optional<int> folded = constant_value(node)) {
-                    return ValueSupport{{*folded}, true};
-                }
-                return scale_support(value_support(*node.children.front()), node.value);
-            case Kind::repeat: {
-                ValueSupport child = value_support(*node.children.front());
-                ValueSupport out = child;
-                for (int i = 1; i < node.count; ++i) {
-                    out = intersect_support(out, child);
-                }
-                return out;
-            }
-            case Kind::condition:
-                return ValueSupport{{0, 1}, true};
-            case Kind::keep: {
-                ValueSupport child = value_support(*node.children.front());
-                std::set<std::vector<int>> current{{}};
-                for (int i = 0; i < node.count; ++i) {
-                    std::set<std::vector<int>> next;
-                    for (const auto& tuple : current) {
-                        for (int value : child.values) {
-                            std::vector<int> grown = tuple;
-                            grown.push_back(value);
-                            std::sort(grown.begin(), grown.end());
-                            next.insert(std::move(grown));
-                            if (next.size() > max_keep_tuples) {
-                                throw Error("keep odds exceed computation limit");
-                            }
-                        }
-                    }
-                    current = std::move(next);
-                }
-                ValueSupport out;
-                out.complete = child.complete;
-                for (const auto& tuple : current) {
-                    add_support_value(out, kept_total(tuple, node.ranks, node.keep_high));
-                }
-                return out;
-            }
-            case Kind::explode:
-                return explode_support(value_support(*node.children.front()), node.cond, node.value,
-                                       node.count);
-            case Kind::divide:
-                return value_support(*node.children.back());
-        }
-        throw Error("unknown roll kind");
-    }
-
-    static std::optional<int> min_support_value(const ValueSupport& support) {
-        if (support.values.empty()) {
-            return std::nullopt;
-        }
-        return *support.values.begin();
-    }
-
-    static std::optional<int> max_support_value(const ValueSupport& support) {
-        if (support.values.empty()) {
-            return std::nullopt;
-        }
-        return *support.values.rbegin();
-    }
-
-    static bool supports_share_value(const ValueSupport& left, const ValueSupport& right) {
-        for (int value : left.values) {
-            if (right.values.count(value) != 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    static bool explode_reaches_target(const Node& child, Cond cond, int threshold,
-                                       int max_explosions, int target) {
-        const ValueSupport inner = value_support(child);
-        std::set<int> finished;
-        std::set<int> exploding;
-        for (int value : inner.values) {
-            if (value == target) {
-                return true;
-            }
-            if (matches(cond, value, threshold, 0)) {
-                exploding.insert(value);
-            } else {
-                finished.insert(value);
-            }
-        }
-
-        constexpr int safety_cap = 100000;
-        const bool software_limit = max_explosions < 0;
-        if (software_limit && support_always_explodes(inner, cond, threshold)) {
-            return false;
-        }
-
-        int explosions = 0;
-        while (!exploding.empty()) {
-            if (!software_limit && explosions >= max_explosions) {
-                return false;
-            }
-            if (software_limit && explosions >= safety_cap) {
-                return false;
-            }
-
-            std::set<int> next_finished = finished;
-            std::set<int> next_exploding;
-            for (int pending : exploding) {
-                for (int roll : inner.values) {
-                    const int total = pending + roll;
-                    if (total == target) {
-                        return true;
-                    }
-                    if (matches(cond, roll, threshold, 0)) {
-                        next_exploding.insert(total);
-                    } else {
-                        next_finished.insert(total);
-                    }
-                }
-            }
-            if (software_limit && next_finished.size() + next_exploding.size() > MaxOddsSize) {
-                return false;
+            if (!software_limit &&
+                next_finished.size() + next_exploding.size() > max_odds_entries) {
+                throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
+                            " outcomes");
             }
             finished = std::move(next_finished);
             exploding = std::move(next_exploding);
             ++explosions;
         }
 
-        for (int value : exploding) {
-            if (value == target) {
-                return true;
-            }
+        for (const auto& entry : exploding.entries()) {
+            check_status(finished.add(entry.data, entry.weight), "explode odds");
         }
-        return false;
-    }
-
-    static bool total_reachable(const Node& node, int target) {
-        switch (node.kind) {
-            case Kind::constant:
-                return node.value == target;
-            case Kind::die:
-                return target >= 1 && target <= node.sides;
-            case Kind::weighted:
-                for (const auto& [face, weight] : node.faces) {
-                    (void)weight;
-                    if (face == target) {
-                        return true;
-                    }
-                }
-                return false;
-            case Kind::sum:
-                if (node.children.size() == 1) {
-                    return total_reachable(*node.children.front(), target);
-                }
-                return total_reachable(
-                           *node.children.front(),
-                           target -
-                               min_support_value(value_support(*node.children.back())).value_or(0)) ||
-                       total_reachable(
-                           *node.children.front(),
-                           target -
-                               max_support_value(value_support(*node.children.back())).value_or(0));
-            case Kind::subtract: {
-                if (const std::optional<int> constant = constant_value(*node.children.back())) {
-                    return total_reachable(*node.children.front(), target + *constant);
-                }
-                const ValueSupport right_support = value_support(*node.children.back());
-                for (int subtrahend : right_support.values) {
-                    if (total_reachable(*node.children.front(), target + subtrahend)) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-            case Kind::multiply:
-                if (node.children.size() == 2) {
-                    const ValueSupport left = value_support(*node.children.front());
-                    for (int factor : left.values) {
-                        if (factor != 0 && target % factor == 0 &&
-                            total_reachable(*node.children.back(), target / factor)) {
-                            return true;
-                        }
-                    }
-                    return false;
-                }
-                if (node.value != 0 && target % node.value == 0) {
-                    return total_reachable(*node.children.front(), target / node.value);
-                }
-                return false;
-            case Kind::repeat:
-                return node.count == 1 && total_reachable(*node.children.front(), target);
-            case Kind::condition:
-                return target == 0 || target == 1;
-            case Kind::explode:
-                return explode_reaches_target(*node.children.front(), node.cond, node.value,
-                                               node.count, target);
-            case Kind::keep:
-            case Kind::divide:
-                return false;
-        }
-        return false;
-    }
-
-    static DivisorZero analyze_subtract_zero(const Node& left, const Node& right,
-                                             const ValueSupport& left_support,
-                                             const ValueSupport& right_support) {
-        if (supports_share_value(left_support, right_support)) {
-            return DivisorZero::possible;
-        }
-        if (left_support.complete && right_support.complete) {
-            return DivisorZero::never;
-        }
-        if (const std::optional<int> constant = constant_value(right)) {
-            if (total_reachable(left, *constant)) {
-                return DivisorZero::possible;
-            }
-            const auto left_min = min_support_value(left_support);
-            const auto left_max = max_support_value(left_support);
-            if (left_support.complete && left_min && left_max &&
-                (*constant < *left_min || *constant > *left_max)) {
-                return DivisorZero::never;
-            }
-            return DivisorZero::uncertain;
-        }
-        const auto left_min = min_support_value(left_support);
-        const auto left_max = max_support_value(left_support);
-        const auto right_min = min_support_value(right_support);
-        const auto right_max = max_support_value(right_support);
-        if (left_support.complete && right_support.complete && left_min && right_max &&
-            *left_min > *right_max) {
-            return DivisorZero::never;
-        }
-        if (left_support.complete && right_support.complete && left_max && right_min &&
-            *left_max < *right_min) {
-            return DivisorZero::never;
-        }
-        return DivisorZero::uncertain;
-    }
-
-    static DivisorZero analyze_divisor_zero(const Node& node) {
-        switch (node.kind) {
-            case Kind::die:
-                return DivisorZero::never;
-            case Kind::weighted:
-                for (const auto& [face, weight] : node.faces) {
-                    (void)weight;
-                    if (face == 0) {
-                        return DivisorZero::possible;
-                    }
-                }
-                return DivisorZero::never;
-            case Kind::constant:
-                return node.value == 0 ? DivisorZero::possible : DivisorZero::never;
-            case Kind::sum: {
-                const ValueSupport support = value_support(node);
-                if (support.values.count(0) != 0) {
-                    return DivisorZero::possible;
-                }
-                if (support.complete) {
-                    return DivisorZero::never;
-                }
-                const auto min_v = min_support_value(support);
-                const auto max_v = max_support_value(support);
-                if (min_v && *min_v > 0) {
-                    return DivisorZero::never;
-                }
-                if (max_v && *max_v < 0) {
-                    return DivisorZero::never;
-                }
-                return DivisorZero::uncertain;
-            }
-            case Kind::subtract: {
-                const ValueSupport left_support = value_support(*node.children.front());
-                const ValueSupport right_support = value_support(*node.children.back());
-                return analyze_subtract_zero(*node.children.front(), *node.children.back(),
-                                             left_support, right_support);
-            }
-            case Kind::multiply: {
-                const ValueSupport support = value_support(node);
-                if (support.values.count(0) != 0) {
-                    return DivisorZero::possible;
-                }
-                if (support.complete) {
-                    return DivisorZero::never;
-                }
-                return DivisorZero::uncertain;
-            }
-            case Kind::condition:
-                return DivisorZero::never;
-            case Kind::repeat:
-            case Kind::keep:
-            case Kind::explode: {
-                const ValueSupport support = value_support(node);
-                if (support.values.count(0) != 0) {
-                    return DivisorZero::possible;
-                }
-                if (support.complete) {
-                    return DivisorZero::never;
-                }
-                if (node.kind == Kind::explode && is_die_kind(node.children.front()->kind)) {
-                    const auto min_v = min_support_value(support);
-                    if (min_v && *min_v > 0) {
-                        return DivisorZero::never;
-                    }
-                }
-                return DivisorZero::uncertain;
-            }
-            case Kind::divide:
-                return analyze_divisor_zero(*node.children.back());
-        }
-        throw Error("unknown roll kind");
-    }
-
-    static void ensure_divisor_nonzero(const Node& node) {
-        const DivisorZero status = analyze_divisor_zero(node);
-        if (status == DivisorZero::possible) {
-            throw Error("division by zero");
-        }
-        if (status == DivisorZero::uncertain) {
-            throw Error("cannot validate divisor for division");
-        }
+        return {std::move(finished), complete};
     }
 
     static Odds quotient_odds(const Odds& left, const Odds& right, RoundMode mode) {
@@ -1248,7 +868,8 @@ private:
             case Kind::constant:
                 return;
             case Kind::divide: {
-                ensure_divisor_nonzero(*node.children.back());
+                const OddsBuild divisor = build_odds_meta(*node.children.back());
+                validate_divisor(divisor, *node.children.back());
                 validate_for_roll(*node.children.front());
                 validate_for_roll(*node.children.back());
                 return;
@@ -1315,62 +936,6 @@ private:
             }
         }
         return true;
-    }
-
-    static Odds explode_odds(const Odds& inner, Cond cond, int threshold, int max_explosions) {
-        Odds finished = make_odds();
-        Odds exploding = make_odds();
-        for (const auto& entry : inner.entries()) {
-            if (matches(cond, entry.data, threshold, 0)) {
-                check_status(exploding.add(entry.data, entry.weight), "explode odds");
-            } else {
-                check_status(finished.add(entry.data, entry.weight), "explode odds");
-            }
-        }
-
-        constexpr int safety_cap = 100000;
-        const bool software_limit = max_explosions < 0;
-        if (software_limit && always_explodes(inner, cond, threshold)) {
-            throw Error("explode condition is always true");
-        }
-        int explosions = 0;
-        while (exploding.size() > 0) {
-            if (!software_limit && explosions >= max_explosions) {
-                break;
-            }
-            if (software_limit && explosions >= safety_cap) {
-                break;
-            }
-            Odds next_finished = finished.copy();
-            check_status(next_finished.scale(inner.total()), "explode odds");
-            Odds next_exploding = make_odds();
-            for (const auto& pending : exploding.entries()) {
-                for (const auto& roll : inner.entries()) {
-                    const int total = pending.data + roll.data;
-                    if (matches(cond, roll.data, threshold, 0)) {
-                        add_scaled(next_exploding, total, pending.weight, roll.weight);
-                    } else {
-                        add_scaled(next_finished, total, pending.weight, roll.weight);
-                    }
-                }
-            }
-            if (software_limit && next_finished.size() + next_exploding.size() > MaxOddsSize) {
-                break;
-            }
-            if (!software_limit &&
-                next_finished.size() + next_exploding.size() > max_odds_entries) {
-                throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
-                            " outcomes");
-            }
-            finished = std::move(next_finished);
-            exploding = std::move(next_exploding);
-            ++explosions;
-        }
-
-        for (const auto& entry : exploding.entries()) {
-            check_status(finished.add(entry.data, entry.weight), "explode odds");
-        }
-        return finished;
     }
 
     static int kept_total(std::vector<int> values, const std::vector<int>& ranks, bool high) {

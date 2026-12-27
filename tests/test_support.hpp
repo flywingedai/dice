@@ -236,9 +236,9 @@ void test_backend(const char* suite_name) {
                        Roll::die(6).divide(Roll::die(4)).mean() * Roll::die(8).mean()),
                "d6/d4*d8 is left-associative with multiply");
         expect(Roll::constant(10).divide(Roll::constant(-3)).odds().find(-4) != nullptr,
-               "-10/3 floors to -4");
+               "10/-3 floors to -4");
         expect(Roll::constant(-10).divide(Roll::constant(-3)).odds().find(3) != nullptr,
-               "10/3 floors to 3 with negative divisor");
+               "-10/-3 floors to 3");
         expect(near(Roll::constant(12).divide(Roll::constant(5)).multiply(Roll::constant(2)).mean(),
                        4.0L),
                "12/5*2 divides before multiplying");
@@ -431,29 +431,32 @@ void test_backend(const char* suite_name) {
                "divide by zero constant odds throws");
         expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(4) - Roll::constant(1)).odds(); }),
                "divide by possible zero odds throws");
+        expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(6) >= 4).odds(); }),
+               "condition divisor with zero outcome throws");
         expect(throws_error([&] {
-            (void)Roll::die(6)
-                .divide(Roll::die(1000).explode_eq(1000) - Roll::constant(1001))
-                .odds();
+            (void)Roll::die(6).divide(Roll::die(6).divide(Roll::die(4))).odds();
         }),
-               "truncated explode divisor cannot hide zero");
+               "nested division divisor with zero quotient throws");
         expect(throws_error([&] {
-            (void)Roll::die(6)
-                .divide(Roll::die(1000).explode_eq(1000) - Roll::constant(3001))
-                .odds();
+            (void)Roll::die(6).divide(Roll::die(6) + Roll::constant(-6)).odds();
         }),
-               "incomplete explode divisor validation rejects division");
-        expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(1).explode_ge(1, 3) - 1).odds(); }),
-               "bounded explode divisor can reach zero");
+               "summed divisor with zero outcome throws");
         expect(!throws_error([&] { (void)Roll::die(6).divide(Roll::die(6)).odds(); }),
                "positive die divisor remains usable");
-        expect(!throws_error([&] { (void)Roll::die(6).divide(Roll::die(1).explode_ge(1, 3)).odds(); }),
-               "bounded explode with positive minimum divisor is usable");
+        expect(!throws_error([&] {
+            (void)Roll::die(6).divide(Roll::die(6).explode_eq(6)).odds();
+        }),
+               "unlimited positive die explode divisor remains usable");
         expect(throws_error([&] {
             std::mt19937_64 zero_rng{12};
             (void)Roll::die(6).divide(Roll::die(4) - Roll::constant(1)).roll(zero_rng);
         }),
                "divide by possible zero roll validates divisor first");
+        expect(throws_error([&] {
+            std::mt19937_64 cond_rng{14};
+            (void)Roll::die(6).divide(Roll::die(6) >= 4).roll(cond_rng);
+        }),
+               "condition divisor roll validates before rng");
         expect(throws_error([&] {
             (void)Roll::constant(std::numeric_limits<int>::min())
                 .divide(Roll::constant(-1))
@@ -805,26 +808,36 @@ void test_strings(Parse parse, Save save) {
     };
     expect_division_error("d6/0");
     expect_division_error("d6/(d4-1)");
+    expect_division_error("d6/(d6>=4)");
+    expect_division_error("d6/(d6/d4)");
+    expect_division_error("d6/(d6+-6)");
     expect_division_error("d6/(d1000!==1000-1001)");
-    {
-        bool threw = false;
+    expect_division_error("d6/(d1000!==1000-3001)");
+    expect(parse("d6/(d4+1)").odds().size() > 0, "parsed d6/(d4+1) allows a nonzero divisor");
+    expect(parse("d6/(d4>=1)").odds().size() > 0, "parsed d6/(d4>=1) allows a always-true condition");
+    expect(parse("d6/(d6!==6)").odds().size() > 0, "parsed positive unlimited explode divisor");
+    expect_division_error("d6/(d4-4)");
+    auto expect_divisor_reject_before_roll = [&](const char* input) {
+        bool odds_threw = false;
         try {
-            (void)parse("d6/(d1000!==1000-3001)").odds();
+            (void)parse(input).odds();
         } catch (const dice::Error&) {
-            threw = true;
+            odds_threw = true;
         }
-        expect(threw, "d6/(d1000!==1000-3001) cannot validate divisor");
-    }
-    expect(parse("d6/1d1!3>=1").odds().size() > 0, "bounded explode divisor with min 1 is allowed");
-    expect_division_error("d6/(1d1!3>=1-1)");
-    bool zero_div_roll = false;
-    try {
-        std::mt19937_64 rng{13};
-        (void)parse("d6/(d4-1)").roll(rng);
-    } catch (const dice::Error&) {
-        zero_div_roll = true;
-    }
-    expect(zero_div_roll, "parsed d6/(d4-1) roll throws before rng");
+        expect(odds_threw, input);
+        bool roll_threw = false;
+        try {
+            std::mt19937_64 rng{13};
+            (void)parse(input).roll(rng);
+        } catch (const dice::Error&) {
+            roll_threw = true;
+        }
+        expect(roll_threw, input);
+    };
+    expect_divisor_reject_before_roll("d6/(d4-1)");
+    expect_divisor_reject_before_roll("d6/(d6>=4)");
+    expect_divisor_reject_before_roll("d6/(d6/d4)");
+    expect_divisor_reject_before_roll("d6/(d6+-6)");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
