@@ -5,6 +5,7 @@
 #include "dice/detail/roll.hpp"
 #include "dice/error.hpp"
 #include "dice/outcome.hpp"
+#include "dice/round_mode.hpp"
 #include "dice/version.hpp"
 #include "odds/odds.hpp"
 
@@ -15,6 +16,8 @@
 #include <utility>
 
 namespace dice::long_double {
+
+using RoundMode = dice::RoundMode;
 
 /// Stop growing an odds object once it has this many entries.
 inline constexpr std::size_t max_odds_size = 2000;

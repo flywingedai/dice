@@ -104,7 +104,7 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `1d6!==6` | Reroll and add while the latest `1d6` equals 6 |
 | `(2d6)!3>=10` | Explode at most 3 times |
 
-Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*` binds tighter than `+` and `-`. Comparisons and range conditions bind last, so `1d20+5>=13` and `1d20+5[13,18]` check the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison or range when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, `1d6+(1d6>=4)`, and `3(1d6[4,6])`. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected, and `1d6+1d6>=4` checks the sum of both dice. Keep-rank spans use `-` inside the keep suffix, so subtract after keep with parentheses, as in `(4d6k2)-4`.
+Expressions evaluate left to right. Parentheses group first. Keep and explode attach to a dice term. `*`, `/`, `/^`, and `/~` bind tighter than `+` and `-`. Comparisons and range conditions bind last, so `1d20+5>=13` and `1d20+5[13,18]` check the sum and `2d6-1>=10` checks the subtracted total. Parenthesize a comparison or range when it is part of a larger sum, as in `3(1d6>=4)`, `(1d6>=4)+1`, `1d6+(1d6>=4)`, and `3(1d6[4,6])`. Unparenthesized `1d6>=4+1` and `1d6[3,5]+1` are rejected, and `1d6+1d6>=4` checks the sum of both dice. Keep-rank spans use `-` inside the keep suffix, so subtract after keep with parentheses, as in `(4d6k2)-4`. Division rejects any divisor that can be zero; if a divisor cannot be validated within the same odds and explode limits, `roll`, `odds`, and `analyze` report `cannot validate divisor for division` instead of guessing.
 
 A condition still prints the faces that were rolled. The total is `0` or `1`.
 
@@ -191,8 +191,8 @@ auto attack = 2 * dice::bigint::d(6) + 2;
 auto doubled = dice::bigint::d(6).multiply(2);
 auto product = dice::bigint::d(6).multiply(dice::bigint::d(4));
 auto quotient = dice::bigint::d(6).divide(dice::bigint::d(4));
-auto ceiling = dice::bigint::constant(-5).divide(
-    dice::bigint::constant(2), dice::detail::RoundMode::ceiling);
+auto ceiling =
+    dice::bigint::constant(-5).divide(dice::bigint::constant(2), dice::RoundMode::ceiling);
 auto loaded = dice::bigint::weighted({{1, 1}, {6, 2}});
 auto hit = dice::bigint::parse("2d20kh1");
 auto mid = hit.median();

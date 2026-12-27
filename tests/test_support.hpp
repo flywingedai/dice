@@ -2,6 +2,7 @@
 
 #include "dice/detail/hooks.hpp"
 #include "dice/detail/roll.hpp"
+#include "dice/round_mode.hpp"
 #include "dice/error.hpp"
 
 #include <algorithm>
@@ -213,17 +214,17 @@ void test_backend(const char* suite_name) {
         expect(Roll::constant(-5).divide(Roll::constant(2)).odds().find(-3) != nullptr,
                "-5/2 floors to -3");
         expect(Roll::constant(-5)
-                       .divide(Roll::constant(2), dice::detail::RoundMode::ceiling)
+                       .divide(Roll::constant(2), dice::RoundMode::ceiling)
                        .odds()
                        .find(-2) != nullptr,
                "-5/^2 ceilings to -2");
         expect(Roll::constant(-5)
-                       .divide(Roll::constant(2), dice::detail::RoundMode::nearest)
+                       .divide(Roll::constant(2), dice::RoundMode::nearest)
                        .odds()
                        .find(-3) != nullptr,
                "-5/~2 rounds to -3");
         expect(Roll::constant(5)
-                       .divide(Roll::constant(2), dice::detail::RoundMode::nearest)
+                       .divide(Roll::constant(2), dice::RoundMode::nearest)
                        .odds()
                        .find(3) != nullptr,
                "5/~2 rounds to 3");
@@ -232,8 +233,12 @@ void test_backend(const char* suite_name) {
         expect(grouped.odds().size() > 0, "(2d12+3)/(d4+1) odds are finite");
         const Roll precedence = Roll::die(6).divide(Roll::die(4)).multiply(Roll::die(8));
         expect(near(precedence.mean(),
-                       Roll::die(6).divide(Roll::die(4)).multiply(Roll::die(8)).mean()),
+                       Roll::die(6).divide(Roll::die(4)).mean() * Roll::die(8).mean()),
                "d6/d4*d8 is left-associative with multiply");
+        expect(Roll::constant(10).divide(Roll::constant(-3)).odds().find(-4) != nullptr,
+               "-10/3 floors to -4");
+        expect(Roll::constant(-10).divide(Roll::constant(-3)).odds().find(3) != nullptr,
+               "10/3 floors to 3 with negative divisor");
         expect(near(Roll::constant(12).divide(Roll::constant(5)).multiply(Roll::constant(2)).mean(),
                        4.0L),
                "12/5*2 divides before multiplying");
@@ -248,7 +253,7 @@ void test_backend(const char* suite_name) {
         expect(outcome.dice.size() == 2, "d6/d4 records two faces");
         expect(outcome.total == dice::detail::divide_total(outcome.children[0].total,
                                                            outcome.children[1].total,
-                                                           dice::detail::RoundMode::floor),
+                                                           dice::RoundMode::floor),
                "d6/d4 total is the quotient");
         expect(outcome.children.size() == 2, "expression divide keeps both operands");
     }
@@ -427,16 +432,34 @@ void test_backend(const char* suite_name) {
         expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(4) - Roll::constant(1)).odds(); }),
                "divide by possible zero odds throws");
         expect(throws_error([&] {
+            (void)Roll::die(6)
+                .divide(Roll::die(1000).explode_eq(1000) - Roll::constant(1001))
+                .odds();
+        }),
+               "truncated explode divisor cannot hide zero");
+        expect(throws_error([&] {
+            (void)Roll::die(6)
+                .divide(Roll::die(1000).explode_eq(1000) - Roll::constant(3001))
+                .odds();
+        }),
+               "incomplete explode divisor validation rejects division");
+        expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(1).explode_ge(1, 3) - 1).odds(); }),
+               "bounded explode divisor can reach zero");
+        expect(!throws_error([&] { (void)Roll::die(6).divide(Roll::die(6)).odds(); }),
+               "positive die divisor remains usable");
+        expect(!throws_error([&] { (void)Roll::die(6).divide(Roll::die(1).explode_ge(1, 3)).odds(); }),
+               "bounded explode with positive minimum divisor is usable");
+        expect(throws_error([&] {
             std::mt19937_64 zero_rng{12};
             (void)Roll::die(6).divide(Roll::die(4) - Roll::constant(1)).roll(zero_rng);
         }),
-               "divide by possible zero roll throws before rng");
+               "divide by possible zero roll validates divisor first");
         expect(throws_error([&] {
             (void)Roll::constant(std::numeric_limits<int>::min())
                 .divide(Roll::constant(-1))
                 .odds();
         }),
-               "INT_MIN / -1 odds throws");
+               "INT_MIN / -1 reports unrepresentable quotient");
     }
 
     {
@@ -782,6 +805,18 @@ void test_strings(Parse parse, Save save) {
     };
     expect_division_error("d6/0");
     expect_division_error("d6/(d4-1)");
+    expect_division_error("d6/(d1000!==1000-1001)");
+    {
+        bool threw = false;
+        try {
+            (void)parse("d6/(d1000!==1000-3001)").odds();
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "d6/(d1000!==1000-3001) cannot validate divisor");
+    }
+    expect(parse("d6/1d1!3>=1").odds().size() > 0, "bounded explode divisor with min 1 is allowed");
+    expect_division_error("d6/(1d1!3>=1-1)");
     bool zero_div_roll = false;
     try {
         std::mt19937_64 rng{13};

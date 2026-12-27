@@ -452,6 +452,18 @@ int main(int argc, char** argv) {
     expect(!err.empty(), "divide by zero writes stderr");
     expect(run_dice("odds 'd6/(d4-1)'", out, err) == 1, "possible zero divisor exits 1");
     expect(run_dice("roll 'd6/(d4-1)'", out, err) == 1, "possible zero divisor roll exits 1");
+    expect(run_dice("odds 'd6/(d1000!==1000-1001)'", out, err) == 1,
+           "explode divisor that can be zero exits 1");
+    expect(run_dice("odds 'd6/(d1000!==1000-3001)'", out, err) == 1,
+           "unvalidated explode divisor exits 1");
+    expect(!err.empty(), "unvalidated explode divisor writes stderr");
+    expect(run_dice("odds 'd6/1d1!3>=1'", out, err) == 0, "bounded positive explode divisor succeeds");
+    expect(run_dice("odds 'd6/(1d1!3>=1-1)'", out, err) == 1, "bounded explode zero divisor exits 1");
+    expect(run_dice("odds 'd6/(-d4+3)'", out, err) == 1, "signed divisor that can be zero exits 1");
+    expect(run_dice("mode float", out, err) == 0, "switch float mode for divisor validation");
+    expect(run_dice("odds 'd6/(d1000!==1000-3001)'", out, err) == 1,
+           "float mode also rejects unvalidated explode divisor");
+    expect(run_dice("mode int", out, err) == 0, "restore int mode after float divisor test");
     expect(run_dice("analyze 'd6/d4'", out, err) == 0, "analyze d6/d4 succeeds");
     expect(out.find("\"expression\": \"1d6/1d4\"") != std::string::npos,
            "analyze json reports expression divide");
