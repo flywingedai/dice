@@ -1141,45 +1141,6 @@ void test_explode_completeness(ParseFn parse) {
     }
 }
 
-template <class Roll>
-void exercise_analyze_distribution(const Roll& roll, const std::vector<long double>& sds) {
-    auto meta = roll.odds_with_metadata();
-    const auto& dist = meta.dist;
-    const long double mu = dice::detail::mean_from_odds_table(dist);
-    (void)dice::detail::median_from_odds_table(dist);
-    const long double sigma = dice::detail::stddev_from_odds_table(dist);
-    for (const long double sd : sds) {
-        const long double low = mu - sd * sigma;
-        const long double high = mu + sd * sigma;
-        const long double lo = std::ceil(low);
-        const long double hi = std::floor(high);
-        if (lo > hi) {
-            continue;
-        }
-        const int lo_i = static_cast<int>(lo);
-        const int hi_i = static_cast<int>(hi);
-        (void)dice::detail::range_fraction_from_odds_table(dist, lo_i, hi_i);
-    }
-    (void)meta.complete;
-}
-
-template <class ParseFn>
-void test_analyze_single_odds_build(ParseFn parse) {
-#ifdef DICE_COUNT_ODDS_BUILDS
-    const auto roll = parse("4d6kh3");
-    dice::detail::reset_odds_build_counter();
-    exercise_analyze_distribution(roll, {1.0L});
-    expect(dice::detail::odds_build_count() == 1, "default analyze band uses one odds build");
-
-    dice::detail::reset_odds_build_counter();
-    exercise_analyze_distribution(roll, {1.0L, 2.0L, 3.0L, 4.0L, 5.0L});
-    expect(dice::detail::odds_build_count() == 1,
-           "extra analyze sd bands do not add odds builds");
-#else
-    (void)parse;
-#endif
-}
-
 template <class ParseFn>
 void test_bigint_analysis(ParseFn parse) {
     // Issue #44 repro: dice analyze '100(4d6>=14)' printed -nan mean and stddev.

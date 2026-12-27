@@ -63,17 +63,6 @@ double weight_fraction_as_double(const Weight& numerator, const Weight& denomina
     }
 }
 
-#ifdef DICE_COUNT_ODDS_BUILDS
-inline int& odds_build_counter() {
-    static int count = 0;
-    return count;
-}
-
-inline void reset_odds_build_counter() { odds_build_counter() = 0; }
-
-inline int odds_build_count() { return odds_build_counter(); }
-#endif
-
 template <class Odds>
 long double mean_from_odds_table(const Odds& dist) {
     using Weight = std::decay_t<decltype(dist.total())>;

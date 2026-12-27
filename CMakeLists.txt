@@ -90,8 +90,13 @@ if(DICE_BUILD_TESTS)
     add_executable(dice_bigint_test tests/bigint_test.cpp)
     target_link_libraries(dice_bigint_test PRIVATE dice)
     target_include_directories(dice_bigint_test PRIVATE tests)
-    target_compile_definitions(dice_bigint_test PRIVATE DICE_COUNT_ODDS_BUILDS)
     dice_enable_warnings(dice_bigint_test)
+
+    add_executable(dice_analyze_build_test tests/analyze_build_test.cpp)
+    target_link_libraries(dice_analyze_build_test PRIVATE dice)
+    target_include_directories(dice_analyze_build_test PRIVATE tests
+        ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    dice_enable_warnings(dice_analyze_build_test)
 
     add_executable(dice_long_double_test tests/long_double_test.cpp)
     target_link_libraries(dice_long_double_test PRIVATE dice)
@@ -101,6 +106,7 @@ if(DICE_BUILD_TESTS)
     enable_testing()
     add_test(NAME dice_bigint_test COMMAND dice_bigint_test)
     add_test(NAME dice_long_double_test COMMAND dice_long_double_test)
+    add_test(NAME dice_analyze_build_test COMMAND dice_analyze_build_test)
 
     if(DICE_BUILD_CLI)
         add_executable(dice_cli_test tests/cli_test.cpp)

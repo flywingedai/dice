@@ -269,29 +269,18 @@ public:
 
     /// Exact odds table plus whether unlimited-explode truncation may omit outcomes.
     OddsWithMetadata odds_with_metadata() const {
-#ifdef DICE_COUNT_ODDS_BUILDS
-        ++odds_build_counter();
-#endif
         OddsBuild build = build_odds_meta(*node_);
         const bool complete = build.complete;
         return {checked_odds(std::move(build.dist)), complete};
     }
 
     Odds odds() const {
-#ifdef DICE_COUNT_ODDS_BUILDS
-        ++odds_build_counter();
-#endif
         OddsBuild build = build_odds_meta(*node_);
         return checked_odds(std::move(build.dist));
     }
 
     /// False when unlimited-explode truncation may omit outcomes; stats from `odds()` are approximate.
-    bool odds_complete() const {
-#ifdef DICE_COUNT_ODDS_BUILDS
-        ++odds_build_counter();
-#endif
-        return build_odds_meta(*node_).complete;
-    }
+    bool odds_complete() const { return build_odds_meta(*node_).complete; }
 
     int sample() const { return sample(default_engine()); }
 
