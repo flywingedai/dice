@@ -6,7 +6,7 @@ Requires GCC or Clang on Linux and C++20.
 
 ## Build and test
 
-Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.0. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`. If `odds` is installed outside a default prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/odds/prefix`.
+Building needs [`odds`](https://github.com/flywingedai/odds) 0.1.1. Install it, clone it next to this repo as `../odds`, or pass `-DDICE_ODDS_ROOT=/path/to/odds`. If `odds` is installed outside a default prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/odds/prefix`.
 
 ```bash
 cmake -S . -B build
@@ -19,7 +19,7 @@ ctest --test-dir build --output-on-failure
 
 ## Install
 
-Install [`odds`](https://github.com/flywingedai/odds) 0.1.0 before installing dice. Installed dice headers include `odds`, and `find_package(dice)` looks for `odds`. If `odds` is installed outside a default prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/odds/prefix`.
+Install [`odds`](https://github.com/flywingedai/odds) 0.1.1 before installing dice. Installed dice headers include `odds`, and `find_package(dice)` looks for `odds`. If `odds` is installed outside a default prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/odds/prefix`.
 
 ```bash
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
@@ -197,7 +197,7 @@ add_subdirectory(path/to/dice)
 target_link_libraries(my_app PRIVATE dice::dice)
 ```
 
-Or use an installed package. Both `odds` 0.1.0 and `dice` must be installed, and CMake must be able to find both packages. Set `CMAKE_PREFIX_PATH` if they are not in a default prefix.
+Or use an installed package. Both `odds` 0.1.1 and `dice` must be installed, and CMake must be able to find both packages. Set `CMAKE_PREFIX_PATH` if they are not in a default prefix.
 
 ```cmake
 find_package(dice 0.1.1 REQUIRED)

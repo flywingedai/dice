@@ -5,5 +5,6 @@ int main() {
     test_backend<dice::bigint::Roll>("dice_bigint_test");
     test_strings(dice::bigint::parse, dice::bigint::save);
     test_semantic_round_trips<dice::bigint::Roll>(dice::bigint::parse, dice::bigint::save);
+    test_bigint_analysis(dice::bigint::parse);
     return finish_tests("dice_bigint_test");
 }
