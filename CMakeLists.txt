@@ -107,6 +107,16 @@ if(DICE_BUILD_TESTS)
         target_include_directories(dice_cli_test PRIVATE tests)
         dice_enable_warnings(dice_cli_test)
         add_test(NAME dice_cli_test COMMAND dice_cli_test $<TARGET_FILE:dice_cli>)
+
+        find_program(DICE_PYTHON3 NAMES python3)
+        if(DICE_PYTHON3)
+            add_test(
+                NAME dice_analyze_json
+                COMMAND ${DICE_PYTHON3}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/validate_analyze_json.py
+                    $<TARGET_FILE:dice_cli>
+            )
+        endif()
     endif()
 endif()
 

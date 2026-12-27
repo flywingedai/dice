@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -183,8 +184,14 @@ void print_odds(const Roll& roll, Mode mode) {
     std::cout << "]\n}\n";
 }
 
-void print_stat(long double value) {
-    std::cout << std::defaultfloat << std::setprecision(4) << value;
+void append_stat(std::ostringstream& out, long double value) {
+    out << std::defaultfloat << std::setprecision(4) << value;
+}
+
+void require_finite(long double value, const char* what) {
+    if (!std::isfinite(value)) {
+        fail(std::string(what) + " is not representable");
+    }
 }
 
 template <class Roll>
@@ -204,38 +211,73 @@ double band_percent(const Roll& roll, long double low, long double high) {
     return 100.0 * roll.range(lo_i, hi_i);
 }
 
+struct AnalyzeBand {
+    long double sd;
+    long double low;
+    long double high;
+    double percent;
+};
+
 template <class Roll>
-void print_analyze(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
+std::vector<AnalyzeBand> analyze_bands(const Roll& roll, long double mu, long double sigma,
+                                       const std::vector<long double>& sds) {
+    require_finite(mu, "analyze mean");
+    require_finite(sigma, "analyze stddev");
+
+    std::vector<AnalyzeBand> bands;
+    bands.reserve(sds.size());
+    for (const long double sd : sds) {
+        require_finite(sd, "analyze sd");
+        const long double low = mu - sd * sigma;
+        const long double high = mu + sd * sigma;
+        require_finite(low, "analyze band bound");
+        require_finite(high, "analyze band bound");
+        const double percent = band_percent(roll, low, high);
+        if (!std::isfinite(percent)) {
+            fail("analyze band percent is not representable");
+        }
+        bands.push_back({sd, low, high, percent});
+    }
+    return bands;
+}
+
+template <class Roll>
+std::string render_analyze_json(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
     const long double mu = roll.mean();
     const int mid = roll.median();
     const long double sigma = roll.stddev();
+    const std::vector<AnalyzeBand> bands = analyze_bands(roll, mu, sigma, sds);
 
-    std::cout << "{\n"
-              << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
-              << "  \"expression\": " << json_escape(roll.str()) << ",\n"
-              << "  \"complete\": " << (roll.odds_complete() ? "true" : "false") << ",\n"
-              << "  \"mean\": ";
-    print_stat(mu);
-    std::cout << ",\n  \"median\": " << mid << ",\n  \"stddev\": ";
-    print_stat(sigma);
-    std::cout << ",\n  \"bands\": [";
-    for (std::size_t i = 0; i < sds.size(); ++i) {
-        const long double sd = sds[i];
-        const long double low = mu - sd * sigma;
-        const long double high = mu + sd * sigma;
-        std::cout << (i == 0 ? "\n" : ",\n") << "    {\"sd\": ";
-        print_stat(sd);
-        std::cout << ", \"low\": ";
-        print_stat(low);
-        std::cout << ", \"high\": ";
-        print_stat(high);
-        std::cout << ", \"percent\": " << std::defaultfloat << std::setprecision(4)
-                  << band_percent(roll, low, high) << '}';
+    std::ostringstream json;
+    json << "{\n"
+         << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
+         << "  \"expression\": " << json_escape(roll.str()) << ",\n"
+         << "  \"complete\": " << (roll.odds_complete() ? "true" : "false") << ",\n"
+         << "  \"mean\": ";
+    append_stat(json, mu);
+    json << ",\n  \"median\": " << mid << ",\n  \"stddev\": ";
+    append_stat(json, sigma);
+    json << ",\n  \"bands\": [";
+    for (std::size_t i = 0; i < bands.size(); ++i) {
+        const AnalyzeBand& band = bands[i];
+        json << (i == 0 ? "\n" : ",\n") << "    {\"sd\": ";
+        append_stat(json, band.sd);
+        json << ", \"low\": ";
+        append_stat(json, band.low);
+        json << ", \"high\": ";
+        append_stat(json, band.high);
+        json << ", \"percent\": " << std::defaultfloat << std::setprecision(4) << band.percent << '}';
     }
-    if (!sds.empty()) {
-        std::cout << '\n' << "  ";
+    if (!bands.empty()) {
+        json << '\n' << "  ";
     }
-    std::cout << "]\n}\n";
+    json << "]\n}\n";
+    return json.str();
+}
+
+template <class Roll>
+void print_analyze(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
+    std::cout << render_analyze_json(roll, mode, sds);
 }
 
 int run(int argc, char** argv) {
