@@ -371,6 +371,15 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '(d6+4d6k2)-d4'", out, err) == 0 &&
                json_expression(out) == "(1d6+4d6k2)-1d4",
            "sum minus die after keep disambiguation");
+    expect(run_dice("odds '(d6-4d6k2)-d4'", out, err) == 0 &&
+               json_expression(out) == "(1d6-(4d6k2))-1d4",
+           "subtract with trailing keep on right saves grouped");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0,
+           "trailing-right keep subtract re-parses");
+    expect(run_dice("odds '4d6k2+-4'", out, err) == 0 && json_expression(out) == "(4d6k2)+-4",
+           "keep plus negative constant saves explicitly");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0,
+           "keep plus negative constant re-parses");
     expect(run_dice("odds 'd6-d4'", out, err) == 0, "odds d6-d4 succeeds");
     expect(out.find("\"expression\": \"1d6-1d4\"") != std::string::npos,
            "odds json reports expression subtract");

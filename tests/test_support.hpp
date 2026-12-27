@@ -460,6 +460,10 @@ void test_strings(Parse parse, Save save) {
     round_trip("(d6>=4)-d2", "(1d6>=4)-1d2");
     round_trip("d6+(d4-d2)", "1d6+(1d4-1d2)");
     round_trip("(d6+4d6k2)-d4", "(1d6+4d6k2)-1d4");
+    round_trip("(d6-4d6k2)-d4", "(1d6-(4d6k2))-1d4");
+    round_trip("4d6k2+-4", "(4d6k2)+-4");
+    round_trip("4d6k2+(-2147483648)", "(4d6k2)+(-2147483648)");
+    round_trip("(4d6k2*2)-d4", "4d6k2*2-1d4");
     round_trip("3(1d6>=4)", "3(1d6>=4)");
     round_trip("(1d6>=4)+1", "(1d6>=4)+1");
     round_trip("1d6+(1d6>=4)", "1d6+(1d6>=4)");

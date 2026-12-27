@@ -647,6 +647,7 @@ private:
 
     static bool subtract_right_needs_parens(const Node& node) {
         return node.kind == Kind::sum || node.kind == Kind::subtract || node.kind == Kind::condition ||
+               node.kind == Kind::keep ||
                (node.kind == Kind::repeat && !is_die_kind(node.children.front()->kind));
     }
 
@@ -803,13 +804,12 @@ private:
                 return !parts.empty() && prints_with_trailing_keep_suffix(*parts.back());
             }
             case Kind::subtract:
-                return prints_with_trailing_keep_suffix(*node.children.front());
+                return prints_with_trailing_keep_suffix(*node.children.back());
             case Kind::multiply:
                 if (node.children.size() == 2) {
-                    return prints_with_trailing_keep_suffix(*node.children.front()) ||
-                           prints_with_trailing_keep_suffix(*node.children.back());
+                    return prints_with_trailing_keep_suffix(*node.children.back());
                 }
-                return prints_with_trailing_keep_suffix(*node.children.front());
+                return false;
             default:
                 return false;
         }
@@ -885,18 +885,28 @@ private:
                 for (std::size_t i = 0; i < parts.size(); ++i) {
                     const Node& child = *parts[i];
                     if (child.kind == Kind::constant && child.value < 0) {
-                        out += std::to_string(child.value);
+                        if (i != 0) {
+                            out += '+';
+                        }
+                        if (child.value == std::numeric_limits<int>::min()) {
+                            out += "(-2147483648)";
+                        } else {
+                            out += std::to_string(child.value);
+                        }
                     } else {
                         if (i != 0) {
                             out += '+';
                         }
+                        const bool wrap_keep =
+                            child.kind == Kind::keep && i + 1 < parts.size() &&
+                            parts[i + 1]->kind == Kind::constant && parts[i + 1]->value < 0;
                         if (child.kind == Kind::subtract) {
                             out += '(';
                             out += print_subtract_left(*child.children.front());
                             out += '-';
                             out += print_subtract_right(*child.children.back());
                             out += ')';
-                        } else if (sum_summand_needs_parens(child)) {
+                        } else if (sum_summand_needs_parens(child) || wrap_keep) {
                             out += '(';
                             out += print_node(child);
                             out += ')';
