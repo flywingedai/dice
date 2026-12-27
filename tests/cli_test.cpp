@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
     std::string out;
     std::string err;
 
-    expect(run_dice("--version", out, err) == 0 && out == "0.1.0\n", "--version prints 0.1.0");
+    expect(run_dice("--version", out, err) == 0 && out == "0.1.1\n", "--version prints 0.1.1");
     expect(run_dice("mode", out, err) == 0 && out == "int\n", "default mode is int");
     expect(run_dice("mode float", out, err) == 0 && out == "float\n", "set float mode");
     expect(run_dice("mode", out, err) == 0 && out == "float\n", "float mode persists");
