@@ -11,6 +11,7 @@
 #include <limits>
 #include <random>
 #include <string>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -1056,6 +1057,55 @@ void test_semantic_round_trips(Parse parse, Save save) {
     semantic_round_trip("2147483647+(1+-1)");
     semantic_round_trip("-2147483648+(-1+1)");
     semantic_round_trip("(2d20kh1>=15)>=1");
+}
+
+template <class ParseFn>
+void test_explode_completeness(ParseFn parse) {
+    auto throws_error = [](auto&& fn) {
+        try {
+            fn();
+            return false;
+        } catch (const dice::Error&) {
+            return true;
+        }
+    };
+
+    const auto nested = parse("(1d6!==6)!<=1000");
+    expect(nested.odds_complete() == false, "issue #45 nested explode odds are incomplete");
+    expect(!throws_error([&] { (void)nested.odds(); }), "issue #45 nested explode odds finish");
+    expect(!throws_error([&] { (void)nested.mean(); }), "issue #45 nested explode mean is approximate");
+    expect(throws_error([&] { (void)parse("1d1!>=1").odds(); }), "proven always-true explode odds throw");
+    expect(throws_error([&] { (void)parse("1d6!>=1").odds(); }),
+           "full-support d6 explode on >=1 still throws");
+
+    expect(parse("1d6!==6").odds().size() > 0,
+           "inner unlimited explode on equals has truncated support");
+
+    expect(parse("2d6").odds_complete(), "simple roll odds are complete");
+    expect(parse("1d6!==6").odds_complete() == false,
+           "standalone unlimited explode on equals is incomplete");
+    expect(parse("1d6!3==6").odds_complete(), "explicit explode cap stays complete");
+
+    const auto roll_nested = parse("(1d2!==1)!<=3");
+    std::optional<std::uint64_t> terminating_seed;
+    std::optional<int> terminating_total;
+    for (std::uint64_t seed = 0; seed < 2000; ++seed) {
+        try {
+            std::mt19937_64 rng{seed};
+            const auto outcome = roll_nested.roll(rng);
+            terminating_seed = seed;
+            terminating_total = outcome.total;
+            break;
+        } catch (const dice::Error& e) {
+            if (std::string(e.what()).find("always true") != std::string::npos) {
+                expect(false, "nested explode roll never misclassifies truncated support");
+                return;
+            }
+        }
+    }
+    expect(terminating_seed.has_value(), "nested explode roll reaches a terminating outcome");
+    expect(terminating_total.has_value() && *terminating_total > 3,
+           "nested explode roll stops once inner total exceeds outer threshold");
 }
 
 template <class ParseFn>

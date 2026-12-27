@@ -264,6 +264,9 @@ public:
 
     Odds odds() const { return checked_odds(build_odds(*node_)); }
 
+    /// False when unlimited-explode truncation may omit outcomes; stats from `odds()` are approximate.
+    bool odds_complete() const { return build_odds_meta(*node_).complete; }
+
     int sample() const { return sample(default_engine()); }
 
     template <class URBG>
@@ -718,10 +721,8 @@ private:
             }
             case Kind::explode: {
                 OddsBuild inner = build_odds_meta(*node.children.front());
-                OddsBuild exploded =
-                    explode_odds_meta(inner.dist, node.cond, node.value, node.count);
-                exploded.complete = inner.complete && exploded.complete;
-                return exploded;
+                return explode_odds_meta(inner.dist, node.cond, node.value, node.count,
+                                         inner.complete);
             }
             case Kind::multiply: {
                 if (node.children.size() == 2) {
@@ -794,7 +795,7 @@ private:
     }
 
     static OddsBuild explode_odds_meta(const Odds& inner, Cond cond, int threshold,
-                                       int max_explosions) {
+                                       int max_explosions, bool inner_complete) {
         Odds finished = make_odds();
         Odds exploding = make_odds();
         for (const auto& entry : inner.entries()) {
@@ -807,9 +808,15 @@ private:
 
         constexpr int safety_cap = 100000;
         const bool software_limit = max_explosions < 0;
-        bool complete = true;
-        if (software_limit && always_explodes(inner, cond, threshold)) {
+        bool complete = inner_complete;
+        if (software_limit && complete && always_explodes(inner, cond, threshold)) {
             throw Error("explode condition is always true");
+        }
+        if (software_limit && !complete && always_explodes(inner, cond, threshold)) {
+            for (const auto& entry : exploding.entries()) {
+                check_status(finished.add(entry.data, entry.weight), "explode odds");
+            }
+            return {std::move(finished), false};
         }
         int explosions = 0;
         while (exploding.size() > 0) {
@@ -1285,9 +1292,12 @@ private:
             }
             case Kind::explode: {
                 constexpr int safety_cap = 100000;
-                if (node.count < 0 &&
-                    always_explodes(build_odds(*node.children.front()), node.cond, node.value)) {
-                    throw Error("explode condition is always true");
+                if (node.count < 0) {
+                    const OddsBuild inner_odds = build_odds_meta(*node.children.front());
+                    if (inner_odds.complete &&
+                        always_explodes(inner_odds.dist, node.cond, node.value)) {
+                        throw Error("explode condition is always true");
+                    }
                 }
                 int explosions = 0;
                 while (true) {

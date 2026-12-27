@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Truncated unlimited-explode odds no longer claim an explode condition is always true; `odds_complete()` and JSON `"complete"` expose truncation (#45). Repro: `dice roll '(1d6!==6)!<=1000'` and `dice odds '(1d6!==6)!<=1000'` succeed instead of reporting `explode condition is always true`; `1d1!>=1` still throws.
 - BigInt `median`, `mean`, `stddev`, and probability queries use exact integer mass and scale-safe ratios (#44). Repro: `dice analyze '100(4d6>=14)'` no longer prints `-nan` mean/stddev (finite `55.63` / `4.968`, median `56`); `dice analyze '((4d{0:2147483647,1:1}==4)+d2)>=2'` median is `1` instead of `0`.
 - Unlimited explode on equals, such as `1d6!==6`, rerolls and adds while the latest roll equals 6 (#28).
 - Comparisons bind after arithmetic. Saved expressions preserve grouped checks and arithmetic operands (#27, #33, #34, #35).
