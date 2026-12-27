@@ -562,19 +562,22 @@ int main(int argc, char** argv) {
            "roll without HOME succeeds");
     expect(out.rfind("dice ", 0) == 0, "roll without HOME prints dice line");
 
-    expect(run_dice("analyze '100(4d6>=14)'", out, err) == 0, "huge pool analyze succeeds");
+    // Issue #44 repro: analyze '100(4d6>=14)' printed -nan mean/stddev.
+    expect(run_dice("analyze '100(4d6>=14)'", out, err) == 0, "issue #44 huge pool analyze succeeds");
     expect(out.find("-nan") == std::string::npos && out.find("\"mean\": nan") == std::string::npos,
-           "huge pool analyze mean is finite");
-    expect(out.find("\"stddev\": -nan") == std::string::npos, "huge pool analyze stddev is finite");
+           "issue #44 huge pool analyze mean is finite");
+    expect(out.find("\"stddev\": -nan") == std::string::npos,
+           "issue #44 huge pool analyze stddev is finite");
     expect(out.find("\"median\": 56") != std::string::npos,
-           "huge pool analyze median uses exact mass");
+           "issue #44 huge pool analyze median uses exact mass");
 
+    // Issue #44 repro: skewed near-tie median was 0 instead of 1.
     expect(run_dice("analyze '((4d{0:2147483647,1:1}==4)+d2)>=2'", out, err) == 0,
-           "exact median analyze succeeds");
+           "issue #44 skewed near-tie analyze succeeds");
     expect(out.find("\"median\": 1") != std::string::npos,
-           "exact median analyze reports 1 at a true 50% tie");
+           "issue #44 skewed near-tie analyze median is 1");
 
-    expect(run_dice("odds '100(4d6>=14)'", out, err) == 0, "huge pool odds succeeds");
+    expect(run_dice("odds '100(4d6>=14)'", out, err) == 0, "issue #44 huge pool odds succeeds");
     expect(odds_percents_are_finite(out), "huge pool odds percents are finite decimals");
 
     fs::remove_all(g_config);

@@ -284,33 +284,7 @@ public:
         return evaluate(*node_, rng);
     }
 
-    long double mean() const {
-        const Odds dist = odds();
-        using Weight = std::decay_t<decltype(dist.total())>;
-        const Weight& total = dist.total();
-        if constexpr (std::is_same_v<Weight, odds::BigInt>) {
-            if (total.is_zero()) {
-                throw Error("mean of an empty roll");
-            }
-            long double weighted = 0.0L;
-            for (const auto& entry : dist.entries()) {
-                weighted += static_cast<long double>(entry.data) *
-                            weight_fraction_as_double(entry.weight, total);
-            }
-            return weighted;
-        } else {
-            const long double total_ld = weight_to_long_double(total);
-            if (total_ld == 0.0L) {
-                throw Error("mean of an empty roll");
-            }
-            long double weighted = 0.0L;
-            for (const auto& entry : dist.entries()) {
-                weighted += static_cast<long double>(entry.data) *
-                            weight_to_long_double(entry.weight);
-            }
-            return weighted / total_ld;
-        }
-    }
+    long double mean() const { return mean_from_odds_table(odds()); }
 
     /// Smallest total whose cumulative mass is at least 50%.
     int median() const {
@@ -361,31 +335,25 @@ public:
             if (total.is_zero()) {
                 throw Error("stddev of an empty roll");
             }
-            const long double mu = mean();
+        } else if (weight_to_long_double(total) == 0.0L) {
+            throw Error("stddev of an empty roll");
+        }
+        const long double mu = mean_from_odds_table(dist);
+        if constexpr (std::is_same_v<Weight, odds::BigInt>) {
             long double sq = 0.0L;
             for (const auto& entry : dist.entries()) {
                 const long double delta = static_cast<long double>(entry.data) - mu;
                 sq += delta * delta * weight_fraction_as_double(entry.weight, total);
             }
             return std::sqrt(sq);
-        } else {
-            const long double total_ld = weight_to_long_double(total);
-            if (total_ld == 0.0L) {
-                throw Error("stddev of an empty roll");
-            }
-            long double weighted = 0.0L;
-            for (const auto& entry : dist.entries()) {
-                weighted += static_cast<long double>(entry.data) *
-                            weight_to_long_double(entry.weight);
-            }
-            const long double mu = weighted / total_ld;
-            long double sq = 0.0L;
-            for (const auto& entry : dist.entries()) {
-                const long double delta = static_cast<long double>(entry.data) - mu;
-                sq += delta * delta * weight_to_long_double(entry.weight);
-            }
-            return std::sqrt(sq / total_ld);
         }
+        const long double total_ld = weight_to_long_double(total);
+        long double sq = 0.0L;
+        for (const auto& entry : dist.entries()) {
+            const long double delta = static_cast<long double>(entry.data) - mu;
+            sq += delta * delta * weight_to_long_double(entry.weight);
+        }
+        return std::sqrt(sq / total_ld);
     }
 
     double at_least(int threshold) const {

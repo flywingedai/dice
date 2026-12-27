@@ -33,6 +33,22 @@ if(NOT odds_FOUND)
     )
     foreach(_dice_odds_root IN LISTS _dice_odds_candidates)
         if(_dice_odds_root AND EXISTS "${_dice_odds_root}/CMakeLists.txt")
+            set(_dice_odds_version_header "${_dice_odds_root}/include/odds/version.hpp")
+            if(NOT EXISTS "${_dice_odds_version_header}")
+                message(FATAL_ERROR
+                    "odds checkout at '${_dice_odds_root}' is missing ${_dice_odds_version_header}")
+            endif()
+            file(READ "${_dice_odds_version_header}" _dice_odds_version_hpp)
+            if(NOT _dice_odds_version_hpp MATCHES "#define ODDS_VERSION \"([0-9]+\\.[0-9]+\\.[0-9]+)\"")
+                message(FATAL_ERROR
+                    "odds checkout at '${_dice_odds_root}' has an unreadable ODDS_VERSION")
+            endif()
+            set(_dice_odds_source_version "${CMAKE_MATCH_1}")
+            if(_dice_odds_source_version VERSION_LESS "0.1.1")
+                message(FATAL_ERROR
+                    "odds ${_dice_odds_source_version} at '${_dice_odds_root}' is too old; "
+                    "dice requires odds 0.1.1 or newer.")
+            endif()
             add_subdirectory("${_dice_odds_root}" "${CMAKE_CURRENT_BINARY_DIR}/odds")
             set(odds_FOUND TRUE)
             break()

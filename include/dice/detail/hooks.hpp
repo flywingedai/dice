@@ -56,8 +56,35 @@ double weight_fraction_as_double(const Weight& numerator, const Weight& denomina
     if constexpr (std::is_same_v<Weight, odds::BigInt>) {
         return odds::bigint_ratio_as_double(numerator, denominator);
     } else {
-        return static_cast<double>(numerator) / static_cast<double>(denominator);
+        return static_cast<double>(weight_to_long_double(numerator) /
+                                   weight_to_long_double(denominator));
     }
+}
+
+template <class Odds>
+long double mean_from_odds_table(const Odds& dist) {
+    using Weight = std::decay_t<decltype(dist.total())>;
+    const Weight& total = dist.total();
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        if (total.is_zero()) {
+            throw Error("mean of an empty roll");
+        }
+        long double weighted = 0.0L;
+        for (const auto& entry : dist.entries()) {
+            weighted += static_cast<long double>(entry.data) *
+                        weight_fraction_as_double(entry.weight, total);
+        }
+        return weighted;
+    }
+    const long double total_ld = weight_to_long_double(total);
+    if (total_ld == 0.0L) {
+        throw Error("mean of an empty roll");
+    }
+    long double weighted = 0.0L;
+    for (const auto& entry : dist.entries()) {
+        weighted += static_cast<long double>(entry.data) * weight_to_long_double(entry.weight);
+    }
+    return weighted / total_ld;
 }
 
 /// True when `cumulative` has reached the documented 50% threshold (smallest total at >= half).

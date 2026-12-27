@@ -1060,15 +1060,26 @@ void test_semantic_round_trips(Parse parse, Save save) {
 
 template <class ParseFn>
 void test_bigint_analysis(ParseFn parse) {
+    // Issue #44 repro: dice analyze '100(4d6>=14)' printed -nan mean and stddev.
     {
         const auto roll = parse("100(4d6>=14)");
         const long double mu = roll.mean();
         const long double sigma = roll.stddev();
-        expect(std::isfinite(static_cast<double>(mu)), "huge pool mean is finite");
-        expect(std::isfinite(static_cast<double>(sigma)), "huge pool stddev is finite");
-        expect(mu > 55.0L && mu < 56.5L, "huge pool mean matches scale-safe expectation");
-        expect(roll.median() == 56, "huge pool median uses exact mass");
+        expect(std::isfinite(static_cast<double>(mu)), "issue #44 huge pool mean is finite");
+        expect(std::isfinite(static_cast<double>(sigma)), "issue #44 huge pool stddev is finite");
+        expect(mu > 55.0L && mu < 56.5L, "issue #44 huge pool mean is scale-safe");
+        expect(roll.median() == 56, "issue #44 huge pool median uses exact mass");
     }
+    expect(parse("d{1:1,2:1}").median() == 1,
+           "bigint median at a true 50% tie picks the lower total");
+    // Issue #44 repro: dice analyze '((4d{0:2147483647,1:1}==4)+d2)>=2' reported median 0.
     expect(parse("((4d{0:2147483647,1:1}==4)+d2)>=2").median() == 1,
-           "exact bigint median keeps lower outcome at a true 50% tie");
+           "issue #44 skewed near-tie median uses exact mass");
+}
+
+template <class ParseFn>
+void test_probability_fraction_precision(ParseFn parse) {
+    const long double exact = 15.0L / 216.0L;
+    expect(parse("3d6").range(7, 7) == static_cast<double>(exact),
+           "3d6 P(total=7) divides in long double before double cast");
 }
