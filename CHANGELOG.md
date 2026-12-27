@@ -25,6 +25,7 @@ Internal release for use before a public 1.0.0.
 
 ### Added
 
+- Expression division: `d6/d4`, `d6/^4`, `d6/~d4`, and `Roll::divide(Roll, RoundMode)` divide independent totals with floor, ceiling, or nearest rounding (#35). Divisor validation reuses `build_odds` support, marks unlimited explosions truncated at software limits, and reports `cannot validate divisor for division` when a truncated table omits zero.
 - Expression subtraction: `d6-d4`, `2d12-(d4+3)`, and `Roll::subtract(Roll)` subtract independent totals (#34).
 - Expression multiplication: `d6*d4`, `(2d12+3)*d4`, and `Roll::multiply(Roll)` multiply independent totals (#33).
 - Range conditions: `1d6[3,5]` checks that the total is in `[3, 5]` (#29).

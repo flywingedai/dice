@@ -3,6 +3,7 @@
 #include "dice/detail/hooks.hpp"
 #include "dice/error.hpp"
 #include "dice/outcome.hpp"
+#include "dice/round_mode.hpp"
 #include "odds/error.hpp"
 
 #include <algorithm>
@@ -21,7 +22,21 @@
 
 namespace dice::detail {
 
-enum class Kind { die, weighted, constant, sum, subtract, repeat, condition, keep, explode, multiply };
+enum class Kind {
+    die,
+    weighted,
+    constant,
+    sum,
+    subtract,
+    repeat,
+    condition,
+    keep,
+    explode,
+    multiply,
+    divide
+};
+
+using RoundMode = dice::RoundMode;
 
 enum class Cond { ge, le, gt, lt, eq, ne, range };
 
@@ -34,6 +49,7 @@ struct Node {
     int count = 0;
     bool keep_high = true;
     Cond cond = Cond::ge;
+    RoundMode divide_round = RoundMode::floor;
     std::vector<int> ranks;
     std::vector<std::shared_ptr<const Node>> children;
 };
@@ -117,6 +133,64 @@ inline int subtract_total(int minuend, int subtrahend) {
         throw Error("subtracted total does not fit in int");
     }
     return static_cast<int>(result);
+}
+
+inline unsigned long long unsigned_abs(long long value) {
+    if (value == std::numeric_limits<long long>::min()) {
+        return static_cast<unsigned long long>(std::numeric_limits<long long>::max()) + 1ULL;
+    }
+    return static_cast<unsigned long long>(value < 0 ? -value : value);
+}
+
+inline int explode_step_total(int pending, int roll) {
+    const long long total =
+        static_cast<long long>(pending) + static_cast<long long>(roll);
+    if (total < std::numeric_limits<int>::min() || total > std::numeric_limits<int>::max()) {
+        throw Error("exploded total does not fit in int");
+    }
+    return static_cast<int>(total);
+}
+
+inline int divide_total(int dividend, int divisor, RoundMode mode) {
+    if (divisor == 0) {
+        throw Error("division by zero");
+    }
+    if (divisor == -1 && dividend == std::numeric_limits<int>::min()) {
+        throw Error("divided total is unrepresentable");
+    }
+    const long long a = dividend;
+    const long long b = divisor;
+    long long q = a / b;
+    const long long r = a % b;
+    switch (mode) {
+        case RoundMode::floor:
+            if (r != 0 && ((a < 0) ^ (b < 0))) {
+                q -= 1;
+            }
+            break;
+        case RoundMode::ceiling:
+            if (r != 0 && ((r > 0) == (b > 0))) {
+                q += 1;
+            }
+            break;
+        case RoundMode::nearest:
+            if (r != 0) {
+                const unsigned long long abs_r = unsigned_abs(r);
+                const unsigned long long abs_b = unsigned_abs(b);
+                if (2 * abs_r > abs_b || 2 * abs_r == abs_b) {
+                    if ((a > 0) == (b > 0)) {
+                        q += 1;
+                    } else {
+                        q -= 1;
+                    }
+                }
+            }
+            break;
+    }
+    if (q < std::numeric_limits<int>::min() || q > std::numeric_limits<int>::max()) {
+        throw Error("divided total does not fit in int");
+    }
+    return static_cast<int>(q);
 }
 
 inline std::optional<int> constant_value(const Node& node) {
@@ -213,6 +287,7 @@ public:
 
     template <class URBG>
     Outcome roll(URBG& rng) const {
+        validate_for_roll(*node_);
         return evaluate(*node_, rng);
     }
 
@@ -362,6 +437,15 @@ public:
     BasicRoll subtract(const BasicRoll& other) const {
         auto node = std::make_shared<Node>();
         node->kind = Kind::subtract;
+        node->children = {node_, other.node_};
+        return BasicRoll{std::move(node)};
+    }
+
+    /// Divide this roll's total by an independent roll total.
+    BasicRoll divide(const BasicRoll& other, RoundMode mode = RoundMode::floor) const {
+        auto node = std::make_shared<Node>();
+        node->kind = Kind::divide;
+        node->divide_round = mode;
         node->children = {node_, other.node_};
         return BasicRoll{std::move(node)};
     }
@@ -526,7 +610,34 @@ private:
         return Odds{IntHash{}, {}, {}, {}, SumConvolve{}};
     }
 
+    struct OddsBuild {
+        Odds dist;
+        bool complete = true;
+    };
+
     static Odds build_odds(const Node& node) {
+        return build_odds_meta(node).dist;
+    }
+
+    static bool divisor_certified_positive(const Node& node) {
+        return node.kind == Kind::explode && node.count < 0 &&
+               node.children.front()->kind == Kind::die &&
+               node.children.front()->sides >= 1;
+    }
+
+    static void validate_divisor(const OddsBuild& build, const Node& node) {
+        for (const auto& entry : build.dist.entries()) {
+            if (entry.data == 0) {
+                throw Error("division by zero");
+            }
+        }
+        if (build.complete || divisor_certified_positive(node)) {
+            return;
+        }
+        throw Error("cannot validate divisor for division");
+    }
+
+    static OddsBuild build_odds_meta(const Node& node) {
         switch (node.kind) {
             case Kind::die: {
                 Odds dist = make_odds();
@@ -534,7 +645,7 @@ private:
                 for (int face = 1; face <= node.sides; ++face) {
                     check_status(dist.add(face, one), "die odds");
                 }
-                return dist;
+                return {std::move(dist), true};
             }
             case Kind::weighted: {
                 Odds dist = make_odds();
@@ -542,66 +653,87 @@ private:
                 for (const auto& [face, weight] : node.faces) {
                     check_status(dist.add(face, int_weight<Weight>(weight)), "weighted die odds");
                 }
-                return dist;
+                return {std::move(dist), true};
             }
             case Kind::constant: {
                 Odds dist = make_odds();
                 check_status(dist.add(node.value, unit_weight<std::decay_t<decltype(dist.total())>>()),
                              "constant odds");
-                return dist;
+                return {std::move(dist), true};
             }
             case Kind::sum: {
-                Odds dist = build_odds(*node.children.front());
+                OddsBuild dist = build_odds_meta(*node.children.front());
                 for (std::size_t i = 1; i < node.children.size(); ++i) {
-                    check_status(dist.convolve(build_odds(*node.children[i])), "sum odds");
-                    dist = checked_odds(std::move(dist));
+                    OddsBuild next = build_odds_meta(*node.children[i]);
+                    check_status(dist.dist.convolve(next.dist), "sum odds");
+                    dist.dist = checked_odds(std::move(dist.dist));
+                    dist.complete = dist.complete && next.complete;
                 }
                 return dist;
             }
-            case Kind::subtract:
-                return difference_odds(checked_odds(build_odds(*node.children.front())),
-                                       checked_odds(build_odds(*node.children.back())));
+            case Kind::subtract: {
+                OddsBuild left = build_odds_meta(*node.children.front());
+                OddsBuild right = build_odds_meta(*node.children.back());
+                return {difference_odds(checked_odds(left.dist), checked_odds(right.dist)),
+                        left.complete && right.complete};
+            }
             case Kind::repeat: {
-                Odds child = build_odds(*node.children.front());
-                Odds dist = child.copy();
+                OddsBuild child = build_odds_meta(*node.children.front());
+                Odds dist = child.dist.copy();
                 for (int i = 1; i < node.count; ++i) {
-                    check_status(dist.convolve(child), "repeat odds");
+                    check_status(dist.convolve(child.dist), "repeat odds");
                     dist = checked_odds(std::move(dist));
                 }
-                return dist;
+                return {std::move(dist), child.complete};
             }
             case Kind::condition: {
-                Odds dist = build_odds(*node.children.front());
-                check_status(dist.extend([&](const auto& entry) {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                check_status(inner.dist.extend([&](const auto& entry) {
                                  return matches(node.cond, entry.data, node.value, node.range_hi) ? 1
                                                                                                   : 0;
                              }),
                              "condition odds");
-                return dist;
+                return {std::move(inner.dist), inner.complete};
             }
-            case Kind::keep:
-                return keep_odds(build_odds(*node.children.front()), node.count, node.ranks,
-                                 node.keep_high);
-            case Kind::explode:
-                return explode_odds(build_odds(*node.children.front()), node.cond, node.value,
-                                    node.count);
+            case Kind::keep: {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                return {keep_odds(inner.dist, node.count, node.ranks, node.keep_high),
+                        inner.complete};
+            }
+            case Kind::explode: {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                OddsBuild exploded =
+                    explode_odds_meta(inner.dist, node.cond, node.value, node.count);
+                exploded.complete = inner.complete && exploded.complete;
+                return exploded;
+            }
             case Kind::multiply: {
                 if (node.children.size() == 2) {
-                    return product_odds(checked_odds(build_odds(*node.children.front())),
-                                      checked_odds(build_odds(*node.children.back())));
+                    OddsBuild left = build_odds_meta(*node.children.front());
+                    OddsBuild right = build_odds_meta(*node.children.back());
+                    return {product_odds(checked_odds(left.dist), checked_odds(right.dist)),
+                            left.complete && right.complete};
                 }
                 if (const std::optional<int> folded = constant_value(node)) {
                     Odds dist = make_odds();
                     check_status(dist.add(*folded, unit_weight<std::decay_t<decltype(dist.total())>>()),
                                  "multiply odds");
-                    return dist;
+                    return {std::move(dist), true};
                 }
-                Odds dist = build_odds(*node.children.front());
-                check_status(dist.extend([&](const auto& entry) {
+                OddsBuild inner = build_odds_meta(*node.children.front());
+                check_status(inner.dist.extend([&](const auto& entry) {
                                  return scaled_total(entry.data, node.value);
                              }),
                              "multiply odds");
-                return dist;
+                return {std::move(inner.dist), inner.complete};
+            }
+            case Kind::divide: {
+                OddsBuild divisor = build_odds_meta(*node.children.back());
+                validate_divisor(divisor, *node.children.back());
+                OddsBuild dividend = build_odds_meta(*node.children.front());
+                return {quotient_odds(checked_odds(dividend.dist), checked_odds(divisor.dist),
+                                      node.divide_round),
+                        dividend.complete && divisor.complete};
             }
         }
         throw Error("unknown roll kind");
@@ -645,6 +777,103 @@ private:
         return dist;
     }
 
+    static OddsBuild explode_odds_meta(const Odds& inner, Cond cond, int threshold,
+                                       int max_explosions) {
+        Odds finished = make_odds();
+        Odds exploding = make_odds();
+        for (const auto& entry : inner.entries()) {
+            if (matches(cond, entry.data, threshold, 0)) {
+                check_status(exploding.add(entry.data, entry.weight), "explode odds");
+            } else {
+                check_status(finished.add(entry.data, entry.weight), "explode odds");
+            }
+        }
+
+        constexpr int safety_cap = 100000;
+        const bool software_limit = max_explosions < 0;
+        bool complete = true;
+        if (software_limit && always_explodes(inner, cond, threshold)) {
+            throw Error("explode condition is always true");
+        }
+        int explosions = 0;
+        while (exploding.size() > 0) {
+            if (!software_limit && explosions >= max_explosions) {
+                break;
+            }
+            if (software_limit && explosions >= safety_cap) {
+                complete = false;
+                break;
+            }
+            Odds next_finished = finished.copy();
+            check_status(next_finished.scale(inner.total()), "explode odds");
+            Odds next_exploding = make_odds();
+            for (const auto& pending : exploding.entries()) {
+                for (const auto& roll : inner.entries()) {
+                    const int total = explode_step_total(pending.data, roll.data);
+                    if (matches(cond, roll.data, threshold, 0)) {
+                        add_scaled(next_exploding, total, pending.weight, roll.weight);
+                    } else {
+                        add_scaled(next_finished, total, pending.weight, roll.weight);
+                    }
+                }
+            }
+            if (software_limit && next_finished.size() + next_exploding.size() > MaxOddsSize) {
+                complete = false;
+                break;
+            }
+            if (!software_limit &&
+                next_finished.size() + next_exploding.size() > max_odds_entries) {
+                throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
+                            " outcomes");
+            }
+            finished = std::move(next_finished);
+            exploding = std::move(next_exploding);
+            ++explosions;
+        }
+
+        for (const auto& entry : exploding.entries()) {
+            check_status(finished.add(entry.data, entry.weight), "explode odds");
+        }
+        return {std::move(finished), complete};
+    }
+
+    static Odds quotient_odds(const Odds& left, const Odds& right, RoundMode mode) {
+        Odds dist = make_odds();
+        for (const auto& a : left.entries()) {
+            for (const auto& b : right.entries()) {
+                check_status(dist.add(divide_total(a.data, b.data, mode),
+                                      weight_mul(a.weight, b.weight)),
+                             "divide odds");
+                if (dist.size() > max_odds_entries) {
+                    throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
+                                " outcomes");
+                }
+            }
+        }
+        return dist;
+    }
+
+    static void validate_for_roll(const Node& node) {
+        switch (node.kind) {
+            case Kind::die:
+            case Kind::weighted:
+            case Kind::constant:
+                return;
+            case Kind::divide: {
+                const OddsBuild divisor = build_odds_meta(*node.children.back());
+                validate_divisor(divisor, *node.children.back());
+                validate_for_roll(*node.children.front());
+                validate_for_roll(*node.children.back());
+                return;
+            }
+            default:
+                for (const auto& child : node.children) {
+                    validate_for_roll(*child);
+                }
+                return;
+        }
+    }
+
     static bool subtract_right_needs_parens(const Node& node) {
         return node.kind == Kind::sum || node.kind == Kind::subtract || node.kind == Kind::condition ||
                node.kind == Kind::keep ||
@@ -659,18 +888,30 @@ private:
         return body;
     }
 
-    static bool multiply_operand_needs_parens(const Node& node) {
+    static bool infix_operand_needs_parens(const Node& node) {
         return node.kind == Kind::sum || node.kind == Kind::subtract || node.kind == Kind::condition ||
-               node.kind == Kind::multiply ||
+               node.kind == Kind::multiply || node.kind == Kind::divide ||
                (node.kind == Kind::repeat && !is_die_kind(node.children.front()->kind));
     }
 
-    static std::string print_multiply_operand(const Node& node) {
+    static std::string print_infix_operand(const Node& node) {
         std::string body = print_node(node);
-        if (multiply_operand_needs_parens(node)) {
+        if (infix_operand_needs_parens(node)) {
             body = "(" + body + ")";
         }
         return body;
+    }
+
+    static const char* divide_op_text(RoundMode mode) {
+        switch (mode) {
+            case RoundMode::floor:
+                return "/";
+            case RoundMode::ceiling:
+                return "/^";
+            case RoundMode::nearest:
+                return "/~";
+        }
+        return "/";
     }
 
     static void add_scaled(Odds& dist, int total, const auto& left, const auto& right) {
@@ -687,62 +928,6 @@ private:
             }
         }
         return true;
-    }
-
-    static Odds explode_odds(const Odds& inner, Cond cond, int threshold, int max_explosions) {
-        Odds finished = make_odds();
-        Odds exploding = make_odds();
-        for (const auto& entry : inner.entries()) {
-            if (matches(cond, entry.data, threshold, 0)) {
-                check_status(exploding.add(entry.data, entry.weight), "explode odds");
-            } else {
-                check_status(finished.add(entry.data, entry.weight), "explode odds");
-            }
-        }
-
-        constexpr int safety_cap = 100000;
-        const bool software_limit = max_explosions < 0;
-        if (software_limit && always_explodes(inner, cond, threshold)) {
-            throw Error("explode condition is always true");
-        }
-        int explosions = 0;
-        while (exploding.size() > 0) {
-            if (!software_limit && explosions >= max_explosions) {
-                break;
-            }
-            if (software_limit && explosions >= safety_cap) {
-                break;
-            }
-            Odds next_finished = finished.copy();
-            check_status(next_finished.scale(inner.total()), "explode odds");
-            Odds next_exploding = make_odds();
-            for (const auto& pending : exploding.entries()) {
-                for (const auto& roll : inner.entries()) {
-                    const int total = pending.data + roll.data;
-                    if (matches(cond, roll.data, threshold, 0)) {
-                        add_scaled(next_exploding, total, pending.weight, roll.weight);
-                    } else {
-                        add_scaled(next_finished, total, pending.weight, roll.weight);
-                    }
-                }
-            }
-            if (software_limit && next_finished.size() + next_exploding.size() > MaxOddsSize) {
-                break;
-            }
-            if (!software_limit &&
-                next_finished.size() + next_exploding.size() > max_odds_entries) {
-                throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
-                            " outcomes");
-            }
-            finished = std::move(next_finished);
-            exploding = std::move(next_exploding);
-            ++explosions;
-        }
-
-        for (const auto& entry : exploding.entries()) {
-            check_status(finished.add(entry.data, entry.weight), "explode odds");
-        }
-        return finished;
     }
 
     static int kept_total(std::vector<int> values, const std::vector<int>& ranks, bool high) {
@@ -806,6 +991,7 @@ private:
             case Kind::subtract:
                 return prints_with_trailing_keep_suffix(*node.children.back());
             case Kind::multiply:
+            case Kind::divide:
                 if (node.children.size() == 2) {
                     return prints_with_trailing_keep_suffix(*node.children.back());
                 }
@@ -934,7 +1120,7 @@ private:
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
                 const bool wrap = child.kind == Kind::sum || child.kind == Kind::subtract ||
-                                  child.kind == Kind::multiply ||
+                                  child.kind == Kind::multiply || child.kind == Kind::divide ||
                                   (child.kind == Kind::repeat &&
                                    !is_die_kind(child.children.front()->kind));
                 if (wrap) {
@@ -972,12 +1158,16 @@ private:
             }
             case Kind::multiply: {
                 if (node.children.size() == 2) {
-                    return print_multiply_operand(*node.children.front()) + "*" +
-                           print_multiply_operand(*node.children.back());
+                    return print_infix_operand(*node.children.front()) + "*" +
+                           print_infix_operand(*node.children.back());
                 }
-                return print_multiply_operand(*node.children.front()) + "*" +
+                return print_infix_operand(*node.children.front()) + "*" +
                        std::to_string(node.value);
             }
+            case Kind::divide:
+                return print_infix_operand(*node.children.front()) +
+                       divide_op_text(node.divide_round) +
+                       print_infix_operand(*node.children.back());
         }
         throw Error("unknown roll kind");
     }
@@ -1074,7 +1264,7 @@ private:
                 int explosions = 0;
                 while (true) {
                     Outcome part = evaluate(*node.children.front(), rng);
-                    outcome.total += part.total;
+                    outcome.total = explode_step_total(outcome.total, part.total);
                     collect_dice(part, outcome.dice);
                     const bool triggered =
                         matches(node.cond, part.total, node.value, node.range_hi);
@@ -1107,6 +1297,17 @@ private:
                 outcome.dice = part.dice;
                 outcome.children.push_back(std::move(part));
                 outcome.total = scaled_total(part.total, node.value);
+                return outcome;
+            }
+            case Kind::divide: {
+                Outcome left_part = evaluate(*node.children.front(), rng);
+                Outcome right_part = evaluate(*node.children.back(), rng);
+                collect_dice(left_part, outcome.dice);
+                collect_dice(right_part, outcome.dice);
+                outcome.children.push_back(std::move(left_part));
+                outcome.children.push_back(std::move(right_part));
+                outcome.total = divide_total(outcome.children[0].total, outcome.children[1].total,
+                                             node.divide_round);
                 return outcome;
             }
         }

@@ -426,6 +426,59 @@ int main(int argc, char** argv) {
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");
+    expect(run_dice("odds 'd6/d4'", out, err) == 0, "odds d6/d4 succeeds");
+    expect(out.find("\"expression\": \"1d6/1d4\"") != std::string::npos,
+           "odds json reports expression divide");
+    expect(out.find("\"total\": 24") != std::string::npos, "d6/d4 total weight is 24");
+    expect(out.find("\"value\": 0, \"weight\": 6") != std::string::npos, "d6/d4 weight at 0 is 6");
+    expect(run_dice("odds '-5/2'", out, err) == 0, "odds -5/2 floor succeeds");
+    expect(out.find("\"value\": -3, \"weight\": 1") != std::string::npos, "-5/2 floors to -3");
+    expect(run_dice("odds '-5/^2'", out, err) == 0, "odds -5/^2 ceiling succeeds");
+    expect(out.find("\"value\": -2, \"weight\": 1") != std::string::npos, "-5/^2 ceilings to -2");
+    expect(run_dice("odds '5/~2'", out, err) == 0, "odds 5/~2 nearest succeeds");
+    expect(out.find("\"value\": 3, \"weight\": 1") != std::string::npos, "5/~2 rounds to 3");
+    expect(run_dice("odds '12/5*2'", out, err) == 0, "odds 12/5*2 succeeds");
+    expect(out.find("\"value\": 4, \"weight\": 1") != std::string::npos, "12/5*2 is 4");
+    expect(run_dice("odds '(2d12+3)/d4'", out, err) == 0, "odds grouped expression divide succeeds");
+    expect(out.find("\"expression\": \"(2d12+3)/1d4\"") != std::string::npos,
+           "odds json reports grouped expression divide");
+    expect(run_dice("odds 'd6-d4/d8'", out, err) == 0, "odds d6-d4/d8 succeeds");
+    expect(out.find("\"expression\": \"1d6-1d4/1d8\"") != std::string::npos,
+           "d6-d4/d8 binds division before subtraction");
+    expect(run_dice("odds '2d6*3/2!>=20'", out, err) == 0, "odds divide after scale explode succeeds");
+    expect(out.find("\"expression\": \"((2d6*3)/2)!>=20\"") != std::string::npos,
+           "divide after scaled explode keeps parentheses");
+    expect(run_dice("odds 'd6/0'", out, err) == 1, "divide by zero exits 1");
+    expect(!err.empty(), "divide by zero writes stderr");
+    expect(run_dice("odds 'd6/(d4-1)'", out, err) == 1, "possible zero divisor exits 1");
+    expect(run_dice("roll 'd6/(d4-1)'", out, err) == 1, "possible zero divisor roll exits 1");
+    expect(run_dice("odds 'd6/(d6>=4)'", out, err) == 1, "condition divisor with zero exits 1");
+    expect(run_dice("roll 'd6/(d6>=4)'", out, err) == 1, "condition divisor roll exits before rng");
+    expect(run_dice("odds 'd6/(d6/d4)'", out, err) == 1, "nested division divisor with zero exits 1");
+    expect(run_dice("odds 'd6/(d6+-6)'", out, err) == 1, "summed divisor with zero exits 1");
+    expect(run_dice("odds 'd6/(d1000!==1000-1001)'", out, err) == 1,
+           "truncated explode divisor exits 1");
+    expect(run_dice("odds 'd6/(d1000!==1000-3001)'", out, err) == 1,
+           "truncated explode divisor exits 1");
+    expect(!err.empty(), "truncated explode divisor writes stderr");
+    expect(run_dice("odds 'd6/(d4+1)'", out, err) == 0, "nonzero composed divisor succeeds");
+    expect(run_dice("odds 'd6/(d4>=1)'", out, err) == 0, "always-true condition divisor succeeds");
+    expect(run_dice("odds 'd6/(d6!==6)'", out, err) == 0, "positive unlimited explode divisor succeeds");
+    expect(run_dice("odds 'd6/(d4-4)'", out, err) == 1, "composed divisor with literal zero exits 1");
+    expect(run_dice("odds '1d{1:1,2147483647:1}!==2147483647'", out, err) == 1,
+           "weighted explode overflow exits 1");
+    expect(!err.empty(), "weighted explode overflow writes stderr");
+    expect(run_dice("odds 'd6/(d4-3)'", out, err) == 1, "subtracted divisor that can be zero exits 1");
+    expect(run_dice("mode float", out, err) == 0, "switch float mode for divisor validation");
+    expect(run_dice("odds 'd6/(d1000!==1000-3001)'", out, err) == 1,
+           "float mode also rejects unvalidated explode divisor");
+    expect(run_dice("mode int", out, err) == 0, "restore int mode after float divisor test");
+    expect(run_dice("analyze 'd6/d4'", out, err) == 0, "analyze d6/d4 succeeds");
+    expect(out.find("\"expression\": \"1d6/1d4\"") != std::string::npos,
+           "analyze json reports expression divide");
+    expect(run_dice("roll 'd6/d4'", out, err) == 0, "roll d6/d4 succeeds");
+    expect(out.rfind("dice ", 0) == 0, "expression divide roll prints faces");
+    expect(out.find("\ntotal ") != std::string::npos, "expression divide roll prints total");
     expect(run_dice("odds 'd{1:1,6:2}'", out, err) == 0, "odds weighted die succeeds");
     expect(out.find("\"expression\": \"1d{1:1,6:2}\"") != std::string::npos,
            "odds json reports weighted die");

@@ -103,30 +103,65 @@ private:
     Roll parse_product() {
         Roll left = parse_term();
         bool scaled = false;
-        while (consume('*')) {
-            if (peek() == 'd' || peek() == '(') {
-                left = left.multiply(parse_term());
-            } else if (peek() == '-') {
-                left = left.multiply(parse_signed_int());
-            } else if (std::isdigit(static_cast<unsigned char>(peek()))) {
-                const std::size_t save = pos_;
-                parse_int();
+        for (;;) {
+            if (starts_with("/^")) {
+                pos_ += 2;
+                left = left.divide(parse_divisor(), RoundMode::ceiling);
+                scaled = true;
+            } else if (starts_with("/~")) {
+                pos_ += 2;
+                left = left.divide(parse_divisor(), RoundMode::nearest);
+                scaled = true;
+            } else if (consume('/')) {
+                left = left.divide(parse_divisor(), RoundMode::floor);
+                scaled = true;
+            } else if (consume('*')) {
                 if (peek() == 'd' || peek() == '(') {
-                    pos_ = save;
                     left = left.multiply(parse_term());
-                } else {
-                    pos_ = save;
+                } else if (peek() == '-') {
                     left = left.multiply(parse_signed_int());
+                } else if (std::isdigit(static_cast<unsigned char>(peek()))) {
+                    const std::size_t save = pos_;
+                    parse_int();
+                    if (peek() == 'd' || peek() == '(') {
+                        pos_ = save;
+                        left = left.multiply(parse_term());
+                    } else {
+                        pos_ = save;
+                        left = left.multiply(parse_signed_int());
+                    }
+                } else {
+                    throw Error("expected multiplier in roll string");
                 }
+                scaled = true;
             } else {
-                throw Error("expected multiplier in roll string");
+                break;
             }
-            scaled = true;
         }
         if (!scaled) {
             return left;
         }
         return parse_explode(left);
+    }
+
+    Roll parse_divisor() {
+        if (peek() == 'd' || peek() == '(') {
+            return parse_term();
+        }
+        if (peek() == '-') {
+            return Roll::constant(parse_signed_int());
+        }
+        if (std::isdigit(static_cast<unsigned char>(peek()))) {
+            const std::size_t save = pos_;
+            parse_int();
+            if (peek() == 'd' || peek() == '(') {
+                pos_ = save;
+                return parse_term();
+            }
+            pos_ = save;
+            return Roll::constant(parse_signed_int());
+        }
+        throw Error("expected divisor in roll string");
     }
 
     Roll parse_term() {

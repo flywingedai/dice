@@ -1,6 +1,8 @@
 #pragma once
 
 #include "dice/detail/hooks.hpp"
+#include "dice/detail/roll.hpp"
+#include "dice/round_mode.hpp"
 #include "dice/error.hpp"
 
 #include <algorithm>
@@ -202,6 +204,61 @@ void test_backend(const char* suite_name) {
     }
 
     {
+        const Roll quotient = Roll::die(6).divide(Roll::die(4));
+        const auto dist = quotient.odds();
+        expect(dice::detail::weight_to_long_double(dist.total()) == 24.0L,
+               "d6/d4 total weight is 24");
+        expect(dice::detail::weight_to_long_double(mass_of(dist, 0)) == 6.0L,
+               "d6/d4 weight at 0 is 6");
+
+        expect(Roll::constant(-5).divide(Roll::constant(2)).odds().find(-3) != nullptr,
+               "-5/2 floors to -3");
+        expect(Roll::constant(-5)
+                       .divide(Roll::constant(2), dice::RoundMode::ceiling)
+                       .odds()
+                       .find(-2) != nullptr,
+               "-5/^2 ceilings to -2");
+        expect(Roll::constant(-5)
+                       .divide(Roll::constant(2), dice::RoundMode::nearest)
+                       .odds()
+                       .find(-3) != nullptr,
+               "-5/~2 rounds to -3");
+        expect(Roll::constant(5)
+                       .divide(Roll::constant(2), dice::RoundMode::nearest)
+                       .odds()
+                       .find(3) != nullptr,
+               "5/~2 rounds to 3");
+
+        const Roll grouped = (2 * Roll::die(12) + 3).divide(Roll::die(4) + 1);
+        expect(grouped.odds().size() > 0, "(2d12+3)/(d4+1) odds are finite");
+        const Roll precedence = Roll::die(6).divide(Roll::die(4)).multiply(Roll::die(8));
+        expect(near(precedence.mean(),
+                       Roll::die(6).divide(Roll::die(4)).mean() * Roll::die(8).mean()),
+               "d6/d4*d8 is left-associative with multiply");
+        expect(Roll::constant(10).divide(Roll::constant(-3)).odds().find(-4) != nullptr,
+               "10/-3 floors to -4");
+        expect(Roll::constant(-10).divide(Roll::constant(-3)).odds().find(3) != nullptr,
+               "-10/-3 floors to 3");
+        expect(near(Roll::constant(12).divide(Roll::constant(5)).multiply(Roll::constant(2)).mean(),
+                       4.0L),
+               "12/5*2 divides before multiplying");
+        expect(near(Roll::die(6)
+                           .subtract(Roll::constant(2).multiply(3).divide(Roll::constant(2)))
+                       .mean(),
+                       Roll::die(6).mean() - 3.0L),
+               "d6-2*3/2 binds multiply before division");
+
+        std::mt19937_64 rng{111};
+        const auto outcome = quotient.roll(rng);
+        expect(outcome.dice.size() == 2, "d6/d4 records two faces");
+        expect(outcome.total == dice::detail::divide_total(outcome.children[0].total,
+                                                           outcome.children[1].total,
+                                                           dice::RoundMode::floor),
+               "d6/d4 total is the quotient");
+        expect(outcome.children.size() == 2, "expression divide keeps both operands");
+    }
+
+    {
         const Roll mixed = Roll::die(6) + Roll::die(8) + 2;
         expect(near(mixed.mean(), 3.5L + 4.5L + 2.0L), "mixed pool mean");
         const auto dist = mixed.odds();
@@ -369,6 +426,47 @@ void test_backend(const char* suite_name) {
                "weighted die above odds-table cap throws");
         wide.pop_back();
         expect(Roll::weighted(wide).odds().size() == 2000, "weighted die at odds-table cap works");
+
+        expect(throws_error([&] { (void)Roll::die(6).divide(Roll::constant(0)).odds(); }),
+               "divide by zero constant odds throws");
+        expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(4) - Roll::constant(1)).odds(); }),
+               "divide by possible zero odds throws");
+        expect(throws_error([&] { (void)Roll::die(6).divide(Roll::die(6) >= 4).odds(); }),
+               "condition divisor with zero outcome throws");
+        expect(throws_error([&] {
+            (void)Roll::die(6).divide(Roll::die(6).divide(Roll::die(4))).odds();
+        }),
+               "nested division divisor with zero quotient throws");
+        expect(throws_error([&] {
+            (void)Roll::die(6).divide(Roll::die(6) + Roll::constant(-6)).odds();
+        }),
+               "summed divisor with zero outcome throws");
+        expect(!throws_error([&] { (void)Roll::die(6).divide(Roll::die(6)).odds(); }),
+               "positive die divisor remains usable");
+        expect(!throws_error([&] {
+            (void)Roll::die(6).divide(Roll::die(6).explode_eq(6)).odds();
+        }),
+               "unlimited positive die explode divisor remains usable");
+        expect(throws_error([&] {
+            std::mt19937_64 zero_rng{12};
+            (void)Roll::die(6).divide(Roll::die(4) - Roll::constant(1)).roll(zero_rng);
+        }),
+               "divide by possible zero roll validates divisor first");
+        expect(throws_error([&] {
+            std::mt19937_64 cond_rng{14};
+            (void)Roll::die(6).divide(Roll::die(6) >= 4).roll(cond_rng);
+        }),
+               "condition divisor roll validates before rng");
+        expect(throws_error([&] {
+            (void)Roll::constant(std::numeric_limits<int>::min())
+                .divide(Roll::constant(-1))
+                .odds();
+        }),
+               "INT_MIN / -1 reports unrepresentable quotient");
+        expect(throws_error([&] {
+            (void)Roll::weighted({{1, 1}, {2147483647, 1}}).explode_eq(2147483647).odds();
+        }),
+               "weighted explode sum overflow throws in odds");
     }
 
     {
@@ -514,6 +612,16 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6*3!>=20", "(2d6*3)!>=20");
     round_trip("2d6*-3", "2d6*-3");
     round_trip("d6*d4", "1d6*1d4");
+    round_trip("d6/d4", "1d6/1d4");
+    round_trip("d6/^4", "1d6/^4");
+    round_trip("d6/~d4", "1d6/~1d4");
+    round_trip(" (2d12+3) / d4 ", "(2d12+3)/1d4");
+    round_trip("12/5*2", "(12/5)*2");
+    round_trip("d6+d4/d8", "1d6+1d4/1d8");
+    round_trip("d6-2*3/2", "1d6-(2*3)/2");
+    round_trip("(2d6*3)/2", "(2d6*3)/2");
+    round_trip("2d6*3/2!>=20", "((2d6*3)/2)!>=20");
+    round_trip("d6/(d4-1)", "1d6/(1d4-1)");
     round_trip("d6-2*3", "1d6-2*3");
     round_trip("(d6>=4)*2", "(1d6>=4)*2");
     round_trip("2147483647*(d2*(0))", "2147483647*(1d2*0)");
@@ -671,6 +779,70 @@ void test_strings(Parse parse, Save save) {
     expect(zero_times_overflow, "zero times overflowing inner product still errors");
     expect(near(parse("d6*d4>=20").mean(), parse("d6*d4").at_least(20)),
            "parsed d6*d4>=20 checks the product");
+    expect(dice::detail::weight_to_long_double(parse("d6/d4").odds().total()) == 24.0L,
+           "parsed d6/d4 total weight is 24");
+    {
+        const auto d6_d4 = parse("d6/d4").odds();
+        expect(d6_d4.find(0) != nullptr &&
+                   dice::detail::weight_to_long_double(d6_d4.find(0)->weight) == 6.0L,
+               "parsed d6/d4 weight at 0 is 6");
+    }
+    expect(near(parse("12/5*2").mean(), 4.0L), "parsed 12/5*2 is 4");
+    expect(parse("-5/2").odds().find(-3) != nullptr, "parsed -5/2 floors to -3");
+    expect(parse("-5/^2").odds().find(-2) != nullptr, "parsed -5/^2 ceilings to -2");
+    expect(parse("-5/~2").odds().find(-3) != nullptr, "parsed -5/~2 rounds to -3");
+    expect(parse("5/~2").odds().find(3) != nullptr, "parsed 5/~2 rounds to 3");
+    expect(near(parse("d6+d4/d8").mean(),
+                       parse("d6").mean() + parse("d4/d8").mean()),
+           "parsed d6+d4/d8 binds division before addition");
+    expect(near(parse("d6-2*3/2").mean(), parse("d6").mean() - 3.0L),
+           "parsed d6-2*3/2 binds multiply before division");
+    expect(near(parse("d6/d4>=0").mean(), parse("d6/d4").at_least(0)),
+           "parsed d6/d4>=0 checks the quotient");
+    expect(parse("2d6*3/2!>=20").odds().size() > 0, "parsed divide before explode on scale");
+
+    auto expect_division_error = [&](const char* input) {
+        bool threw = false;
+        try {
+            (void)parse(input).odds();
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, input);
+    };
+    expect_division_error("d6/0");
+    expect_division_error("d6/(d4-1)");
+    expect_division_error("d6/(d6>=4)");
+    expect_division_error("d6/(d6/d4)");
+    expect_division_error("d6/(d6+-6)");
+    expect_division_error("d6/(d1000!==1000-1001)");
+    expect_division_error("d6/(d1000!==1000-3001)");
+    expect(parse("d6/(d4+1)").odds().size() > 0, "parsed d6/(d4+1) allows a nonzero divisor");
+    expect(parse("d6/(d4>=1)").odds().size() > 0, "parsed d6/(d4>=1) allows a always-true condition");
+    expect(parse("d6/(d6!==6)").odds().size() > 0, "parsed positive unlimited explode divisor");
+    expect_division_error("d6/(d4-4)");
+    auto expect_divisor_reject_before_roll = [&](const char* input) {
+        bool odds_threw = false;
+        try {
+            (void)parse(input).odds();
+        } catch (const dice::Error&) {
+            odds_threw = true;
+        }
+        expect(odds_threw, input);
+        bool roll_threw = false;
+        try {
+            std::mt19937_64 rng{13};
+            (void)parse(input).roll(rng);
+        } catch (const dice::Error&) {
+            roll_threw = true;
+        }
+        expect(roll_threw, input);
+    };
+    expect_divisor_reject_before_roll("d6/(d4-1)");
+    expect_divisor_reject_before_roll("d6/(d6>=4)");
+    expect_divisor_reject_before_roll("d6/(d6/d4)");
+    expect_divisor_reject_before_roll("d6/(d6+-6)");
+    expect_division_error("1d{1:1,2147483647:1}!==2147483647");
 
     auto expect_throw = [&](const char* input, const char* message) {
         bool threw = false;
