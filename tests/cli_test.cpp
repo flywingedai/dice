@@ -319,13 +319,26 @@ int main(int argc, char** argv) {
            "conditioned scale saves with parentheses");
     expect(run_dice("odds '(1d6>=4)*2'", out, err) == 0 && json_expression(out) == "(1d6>=4)*2",
            "conditioned scale re-parses from saved form");
+    expect(run_dice("odds 'd6*(0)'", out, err) == 0, "d6*(0) succeeds");
+    expect(out.find("\"total\": 6") != std::string::npos, "d6*(0) keeps full die mass");
+    expect(run_dice("odds '0*d6'", out, err) == 0, "0*d6 succeeds");
+    expect(out.find("\"total\": 6") != std::string::npos, "0*d6 keeps full die mass");
+    expect(run_dice("odds '1d6*0'", out, err) == 0 && out.find("\"total\": 6") != std::string::npos,
+           "scaled d6*0 matches expression zero weight");
+    expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
+               out.find("\"total\": 6") != std::string::npos,
+           "saved d6*0 re-parses with full zero weight");
     expect(run_dice("odds '2147483647*(d2*(0))'", out, err) == 0,
-           "zero-folded product odds succeeds");
+           "grouped zero product odds succeeds");
+    expect(run_dice("odds '0*(2147483647*d2)'", out, err) == 1,
+           "zero times overflowing inner product exits 1");
+    expect(run_dice("odds '2147483647*(d2*(0))'", out, err) == 0,
+           "grouped zero product saves with grouping");
     expect(json_expression(out) == "2147483647*(1d2*0)",
-           "zero-folded product saves with grouping");
+           "grouped zero product expression");
     expect(run_dice("odds '" + json_expression(out) + "'", out, err) == 0 &&
                json_expression(out) == "2147483647*(1d2*0)",
-           "zero-folded product re-parses from saved form");
+           "grouped zero product re-parses from saved form");
     expect(run_dice("odds '2d6*3!>=20'", out, err) == 0, "odds explode after scale succeeds");
     expect(out.find("\"expression\": \"(2d6*3)!>=20\"") != std::string::npos,
            "explode after scale keeps parentheses");

@@ -587,25 +587,8 @@ private:
                                     node.count);
             case Kind::multiply: {
                 if (node.children.size() == 2) {
-                    const Node& left_node = *node.children.front();
-                    const Node& right_node = *node.children.back();
-                    if (const std::optional<int> right = constant_value(right_node);
-                        right && *right == 0) {
-                        Odds dist = make_odds();
-                        check_status(
-                            dist.add(0, unit_weight<std::decay_t<decltype(dist.total())>>()),
-                            "multiply odds");
-                        return dist;
-                    }
-                    if (const std::optional<int> left = constant_value(left_node);
-                        left && *left == 0) {
-                        Odds dist = make_odds();
-                        check_status(
-                            dist.add(0, unit_weight<std::decay_t<decltype(dist.total())>>()),
-                            "multiply odds");
-                        return dist;
-                    }
-                    return product_odds(build_odds(left_node), build_odds(right_node));
+                    return product_odds(checked_odds(build_odds(*node.children.front())),
+                                      checked_odds(build_odds(*node.children.back())));
                 }
                 if (const std::optional<int> folded = constant_value(node)) {
                     Odds dist = make_odds();

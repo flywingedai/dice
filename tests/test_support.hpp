@@ -581,8 +581,21 @@ void test_strings(Parse parse, Save save) {
            "constant product re-saves with grouping");
     expect(save(parse(save(parse("2147483647*(d2*(0))")))) == "2147483647*(1d2*0)",
            "zero-folded product save is stable");
-    expect(parse("2147483647*(d2*(0))").odds().find(0) != nullptr,
-           "zero-folded product odds are zero");
+    expect(dice::detail::weight_to_long_double(parse("d6*(0)").odds().total()) == 6.0L,
+           "d6*(0) keeps the die mass on zero");
+    expect(dice::detail::weight_to_long_double(parse("0*d6").odds().total()) == 6.0L,
+           "0*d6 keeps the die mass on zero");
+    expect(save(parse("d6*(0)")) == "1d6*0",
+           "d6*(0) saves as scaled zero multiply");
+    expect(dice::detail::weight_to_long_double(parse(save(parse("d6*(0)"))).odds().total()) == 6.0L,
+           "saved d6*0 keeps full zero weight");
+    bool zero_times_overflow = false;
+    try {
+        (void)parse("0*(2147483647*d2)").odds();
+    } catch (const dice::Error&) {
+        zero_times_overflow = true;
+    }
+    expect(zero_times_overflow, "zero times overflowing inner product still errors");
     expect(near(parse("d6*d4>=20").mean(), parse("d6*d4").at_least(20)),
            "parsed d6*d4>=20 checks the product");
 
