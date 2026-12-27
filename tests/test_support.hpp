@@ -634,13 +634,34 @@ void test_strings(Parse parse, Save save) {
     expect_throw("d6-d4", "die subtraction still throws");
     expect_throw("d6-2*d4", "subtracting a die product throws");
 
+    {
+        const auto dist = parse("1d46*1d46").odds();
+        expect(dist.size() == 683, "d46*d46 has 683 distinct totals");
+        expect(dice::detail::weight_to_long_double(dist.total()) == 2116.0L,
+               "d46*d46 total weight is 2116");
+    }
+
     bool oversized_product = false;
     try {
-        (void)parse("1d46*1d46").odds();
+        (void)parse("1d100*1d100").odds();
     } catch (const dice::Error&) {
         oversized_product = true;
     }
-    expect(oversized_product, "oversized product odds throw");
+    expect(oversized_product, "oversized distinct product odds throw");
+
+    auto expect_subtraction_error = [&](const char* input) {
+        bool threw = false;
+        try {
+            (void)parse(input).odds();
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, input);
+    };
+    expect(parse("-1-1073741824*-2").median() == std::numeric_limits<int>::max(),
+           "-1-1073741824*-2 folds to INT_MAX");
+    expect_subtraction_error("0-1073741824*-2");
+    expect_subtraction_error("0--2147483648");
     expect_throw("d{}", "empty weighted die throws");
     expect_throw("d{1:0}", "zero weight throws");
     expect_throw("d{1:-1}", "negative weight throws");

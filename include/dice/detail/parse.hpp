@@ -102,11 +102,11 @@ private:
                 peek() != '(') {
                 throw Error("only constant subtraction is supported");
             }
-            const std::optional<int> value = parse_product().constant_total();
+            const std::optional<int> value = constant_value(*parse_product().node_);
             if (!value) {
                 throw Error("only constant subtraction is supported");
             }
-            left = left - *value;
+            left = Roll::subtract_constant(left, *value);
         }
         return parse_condition(left);
     }

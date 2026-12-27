@@ -21,6 +21,9 @@
 
 namespace dice::detail {
 
+template <class Roll>
+class Parser;
+
 enum class Kind { die, weighted, constant, sum, repeat, condition, keep, explode, multiply };
 
 enum class Cond { ge, le, gt, lt, eq, ne, range };
@@ -140,6 +143,9 @@ inline constexpr std::size_t max_odds_entries = 2000;
 
 template <class Odds, std::size_t MaxOddsSize = 800>
 class BasicRoll {
+    template <class R>
+    friend class Parser;
+
 public:
     using odds_type = Odds;
     using entry_type = typename Odds::Entry;
@@ -349,7 +355,23 @@ public:
 
     std::string str() const { return print_node(*node_); }
 
-    std::optional<int> constant_total() const { return constant_value(*node_); }
+    static BasicRoll subtract_constant(const BasicRoll& left, int subtrahend) {
+        if (const std::optional<int> left_value = constant_value(*left.node_)) {
+            const long long result = static_cast<long long>(*left_value) -
+                                     static_cast<long long>(subtrahend);
+            if (result < std::numeric_limits<int>::min() ||
+                result > std::numeric_limits<int>::max()) {
+                throw Error("subtracted total does not fit in int");
+            }
+            return constant(static_cast<int>(result));
+        }
+        const long long addend = -static_cast<long long>(subtrahend);
+        if (addend < std::numeric_limits<int>::min() ||
+            addend > std::numeric_limits<int>::max()) {
+            throw Error("subtracted total does not fit in int");
+        }
+        return left + constant(static_cast<int>(addend));
+    }
 
     friend BasicRoll operator+(const BasicRoll& left, const BasicRoll& right) {
         auto node = std::make_shared<Node>();
@@ -564,15 +586,32 @@ private:
                 return explode_odds(build_odds(*node.children.front()), node.cond, node.value,
                                     node.count);
             case Kind::multiply: {
+                if (node.children.size() == 2) {
+                    const Node& left_node = *node.children.front();
+                    const Node& right_node = *node.children.back();
+                    if (const std::optional<int> right = constant_value(right_node);
+                        right && *right == 0) {
+                        Odds dist = make_odds();
+                        check_status(
+                            dist.add(0, unit_weight<std::decay_t<decltype(dist.total())>>()),
+                            "multiply odds");
+                        return dist;
+                    }
+                    if (const std::optional<int> left = constant_value(left_node);
+                        left && *left == 0) {
+                        Odds dist = make_odds();
+                        check_status(
+                            dist.add(0, unit_weight<std::decay_t<decltype(dist.total())>>()),
+                            "multiply odds");
+                        return dist;
+                    }
+                    return product_odds(build_odds(left_node), build_odds(right_node));
+                }
                 if (const std::optional<int> folded = constant_value(node)) {
                     Odds dist = make_odds();
                     check_status(dist.add(*folded, unit_weight<std::decay_t<decltype(dist.total())>>()),
                                  "multiply odds");
                     return dist;
-                }
-                if (node.children.size() == 2) {
-                    return product_odds(build_odds(*node.children.front()),
-                                      build_odds(*node.children.back()));
                 }
                 Odds dist = build_odds(*node.children.front());
                 check_status(dist.extend([&](const auto& entry) {
@@ -593,9 +632,6 @@ private:
     }
 
     static Odds product_odds(const Odds& left, const Odds& right) {
-        if (right.size() != 0 && left.size() > max_odds_entries / right.size()) {
-            throw Error("odds table exceeds " + std::to_string(max_odds_entries) + " outcomes");
-        }
         Odds dist = make_odds();
         for (const auto& a : left.entries()) {
             for (const auto& b : right.entries()) {

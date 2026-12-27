@@ -329,8 +329,16 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '2d6*3!>=20'", out, err) == 0, "odds explode after scale succeeds");
     expect(out.find("\"expression\": \"(2d6*3)!>=20\"") != std::string::npos,
            "explode after scale keeps parentheses");
-    expect(run_dice("odds '1d46*1d46'", out, err) == 1, "oversized product odds exits 1");
-    expect(!err.empty(), "oversized product odds writes stderr");
+    expect(run_dice("odds '1d46*1d46'", out, err) == 0, "d46 product odds succeeds");
+    expect(out.find("\"total\": 2116") != std::string::npos, "d46*d46 total weight is 2116");
+    expect(run_dice("odds '1d100*1d100'", out, err) == 1, "oversized distinct product exits 1");
+    expect(!err.empty(), "oversized distinct product writes stderr");
+    expect(run_dice("odds '-1-1073741824*-2'", out, err) == 0,
+           "widened constant subtraction succeeds");
+    expect(out.find("\"value\": 2147483647, \"weight\": 1") != std::string::npos,
+           "widened subtraction reaches INT_MAX");
+    expect(run_dice("odds '0-1073741824*-2'", out, err) == 1, "overflowing subtraction exits 1");
+    expect(run_dice("odds '0--2147483648'", out, err) == 1, "INT_MIN subtrahend overflow exits 1");
     expect(run_dice("odds 'd6*d4'", out, err) == 0, "odds d6*d4 succeeds");
     expect(out.find("\"expression\": \"1d6*1d4\"") != std::string::npos,
            "odds json reports expression multiply");
