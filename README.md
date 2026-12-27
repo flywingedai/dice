@@ -99,7 +99,7 @@ dice roll '3d6>=10'
 # total 1
 ```
 
-Unlimited explode throws when the full inner support proves every outcome still matches the condition (`1d1!>=1`); a truncated odds table alone does not prove that. An explicit cap still works (`1d1!3>=1`). For `odds` and `analyze`, explode without a count builds only until the odds table would exceed 800 outcomes in `int` mode or 2000 in `float` mode (truncation, not a roll stop); JSON and `odds_complete()` report `"complete": false` when truncation may omit mass, and mean/median/stddev/percents are approximate in that case. `dice roll` keeps rerolling until the condition fails.
+Unlimited explode throws when the full inner support proves every outcome still matches the condition (`1d1!>=1`); a truncated odds table alone does not prove that. An explicit cap still works (`1d1!3>=1`). For `odds` and `analyze`, explode without a count builds only until the odds table would exceed 800 outcomes in `int` mode or 2000 in `float` mode (truncation, not a roll stop). When a truncated inner proxy lists only outcomes that still match the explode condition (no stop outcome in the table), odds building stops immediately and folds that exploding mass into the finished table; that result is incomplete and approximate. JSON and `odds_with_metadata()` / `odds_complete()` report `"complete": false` when truncation may omit mass, and mean/median/stddev/percents are approximate in that case. `dice roll` keeps rerolling until the condition fails or the 100000-explosion safety cap throws.
 
 ## Limits
 
@@ -183,9 +183,10 @@ auto ceiling =
     dice::bigint::constant(-5).divide(dice::bigint::constant(2), dice::RoundMode::ceiling);
 auto loaded = dice::bigint::weighted({{1, 1}, {6, 2}});
 auto hit = dice::bigint::parse("2d20kh1");
+auto table = hit.odds_with_metadata();
 auto mid = hit.median();
 auto spread = hit.stddev();
-bool exact_odds = hit.odds_complete();
+bool exact_odds = table.complete;
 ```
 
 `#include <dice/long_double.hpp>` selects the float backend. `#include <dice/dice.hpp>` includes both.

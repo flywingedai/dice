@@ -262,10 +262,22 @@ public:
 
     static BasicRoll constant(int value) { return BasicRoll{make_constant(value)}; }
 
-    Odds odds() const { return checked_odds(build_odds(*node_)); }
+    struct OddsWithMetadata {
+        Odds dist;
+        bool complete = true;
+    };
+
+    /// Exact odds table plus whether unlimited-explode truncation may omit outcomes.
+    OddsWithMetadata odds_with_metadata() const {
+        OddsBuild build = build_odds_meta(*node_);
+        const bool complete = build.complete;
+        return {checked_odds(std::move(build.dist)), complete};
+    }
+
+    Odds odds() const { return odds_with_metadata().dist; }
 
     /// False when unlimited-explode truncation may omit outcomes; stats from `odds()` are approximate.
-    bool odds_complete() const { return build_odds_meta(*node_).complete; }
+    bool odds_complete() const { return odds_with_metadata().complete; }
 
     int sample() const { return sample(default_engine()); }
 

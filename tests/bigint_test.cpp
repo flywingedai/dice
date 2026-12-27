@@ -6,6 +6,6 @@ int main() {
     test_strings(dice::bigint::parse, dice::bigint::save);
     test_semantic_round_trips<dice::bigint::Roll>(dice::bigint::parse, dice::bigint::save);
     test_bigint_analysis(dice::bigint::parse);
-    test_explode_completeness(dice::bigint::parse);
+    test_explode_completeness<dice::bigint::Roll>(dice::bigint::parse);
     return finish_tests("dice_bigint_test");
 }
