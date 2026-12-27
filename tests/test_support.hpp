@@ -372,6 +372,10 @@ void test_strings(Parse parse, Save save) {
     round_trip("3(1d6>=4)", "3(1d6>=4)");
     round_trip("1d6>=4", "1d6>=4");
     round_trip("3d6>=10", "3d6>=10");
+    round_trip("1d20+5>=13", "(1d20+5)>=13");
+    round_trip("(1d20+5)>=13", "(1d20+5)>=13");
+    round_trip("2d6-1>=10", "(2d6-1)>=10");
+    round_trip("1d6+2-1>=6", "(1d6+2-1)>=6");
     round_trip("1d6==6", "1d6==6");
     round_trip("1d6!=1", "1d6!=1");
     round_trip("1d6>3", "1d6>3");
@@ -416,6 +420,14 @@ void test_strings(Parse parse, Save save) {
     expect(parse("2d6*3!>=20").odds().size() > 0, "parsed explode after multiply");
     expect(near(parse("3(1d6>=4)").mean(), 1.5L), "parsed success count mean");
     expect(near(parse("3d6>=10").mean(), parse("3d6").at_least(10)), "sum then condition");
+    expect(near(parse("1d20+5>=13").mean(), parse("1d20+5").at_least(13)),
+           "parsed 1d20+5>=13 checks the additive total");
+    expect(near(parse("(1d20+5)>=13").mean(), parse("1d20+5>=13").mean()),
+           "parenthesized additive condition matches");
+    expect(near(parse("2d6-1>=10").mean(), parse("2d6-1").at_least(10)),
+           "parsed 2d6-1>=10 checks the subtracted total");
+    expect(near(parse("1d6+2-1>=6").mean(), parse("1d6+2-1").at_least(6)),
+           "parsed mixed add-subtract condition checks the total");
     expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
     expect(near(parse("2d20kh1>=15").mean(), parse("2d20kh1").at_least(15)),
            "keep then condition");

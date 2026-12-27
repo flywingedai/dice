@@ -6,6 +6,7 @@ Internal release for use before a public 1.0.0.
 
 ### Fixed
 
+- Comparisons bind looser than `+` and `-`, so `1d20+5>=13` and `2d6-1>=10` check the full total (#27).
 - `dice analyze` keeps the 1σ band when extra `sd` arguments are given (#21).
 - Integers that do not fit in `int` are rejected in roll strings (#1).
 - Unlimited explode whose condition is always true throws `dice::Error` (#2).

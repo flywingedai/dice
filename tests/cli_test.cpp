@@ -182,6 +182,31 @@ int main(int argc, char** argv) {
            "2d6*3>=20 counts scaled hits");
     expect(run_dice("odds '3d6>=10'", out, err) == 0, "odds 3d6>=10 still succeeds");
     expect(out.find("\"value\": 0,") != std::string::npos, "3d6>=10 still conditions the sum");
+    expect(run_dice("odds '1d20+5>=13'", out, err) == 0, "odds 1d20+5>=13 succeeds");
+    expect(out.find("\"expression\": \"(1d20+5)>=13\"") != std::string::npos,
+           "odds json reports additive condition");
+    expect(out.find("\"value\": 0, \"weight\": 7") != std::string::npos,
+           "1d20+5>=13 counts misses of the sum");
+    expect(out.find("\"value\": 1, \"weight\": 13") != std::string::npos,
+           "1d20+5>=13 counts hits of the sum");
+    expect(out.find("\"value\": 6,") == std::string::npos, "1d20+5>=13 is a 0/1 check");
+    expect(run_dice("odds '(1d20+5)>=13'", out, err) == 0, "odds parenthesized additive condition succeeds");
+    expect(out.find("\"expression\": \"(1d20+5)>=13\"") != std::string::npos,
+           "parenthesized additive condition keeps the same save form");
+    expect(run_dice("odds '2d6-1>=10'", out, err) == 0, "odds 2d6-1>=10 succeeds");
+    expect(out.find("\"expression\": \"(2d6-1)>=10\"") != std::string::npos,
+           "odds json reports subtracted condition");
+    expect(out.find("\"value\": 0, \"weight\": 33") != std::string::npos,
+           "2d6-1>=10 counts misses of the subtracted total");
+    expect(out.find("\"value\": 1, \"weight\": 3") != std::string::npos,
+           "2d6-1>=10 counts hits of the subtracted total");
+    expect(run_dice("odds '1d6+2-1>=6'", out, err) == 0, "odds mixed add-subtract condition succeeds");
+    expect(out.find("\"expression\": \"(1d6+2-1)>=6\"") != std::string::npos,
+           "odds json reports mixed additive condition");
+    expect(out.find("\"value\": 0, \"weight\": 4") != std::string::npos,
+           "1d6+2-1>=6 counts misses of the mixed total");
+    expect(out.find("\"value\": 1, \"weight\": 2") != std::string::npos,
+           "1d6+2-1>=6 counts hits of the mixed total");
     expect(run_dice("roll '2d6*3'", out, err) == 0, "roll 2d6*3 succeeds");
     expect(out.rfind("dice ", 0) == 0, "multiplied roll prints original faces");
     expect(out.find("\ntotal ") != std::string::npos, "multiplied roll prints total");
