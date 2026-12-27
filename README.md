@@ -63,6 +63,8 @@ Whitespace is ignored. `d6` is one d6. `3d6` sums three d6s. The parser rejects 
 | `3d{1:1,6:2}` | Sum three weighted dice |
 | `2d6+2` | Sum independent rolls and constants |
 | `2d6-1` | Subtract a constant |
+| `d6-d4` | Subtract one independent roll from another |
+| `2d12-(d4+3)` | Subtract a grouped total |
 | `2d6*3` | Multiply the total by a constant |
 | `(1d6+1d8)*2` | Multiply a grouped total |
 | `d6*d4` | Multiply two independent rolls |

@@ -24,7 +24,7 @@ namespace dice::detail {
 template <class Roll>
 class Parser;
 
-enum class Kind { die, weighted, constant, sum, repeat, condition, keep, explode, multiply };
+enum class Kind { die, weighted, constant, sum, subtract, repeat, condition, keep, explode, multiply };
 
 enum class Cond { ge, le, gt, lt, eq, ne, range };
 
@@ -111,6 +111,15 @@ inline int scaled_total(int value, int factor) {
         throw Error("multiplied total does not fit in int");
     }
     return static_cast<int>(scaled);
+}
+
+inline int subtract_total(int minuend, int subtrahend) {
+    const long long result =
+        static_cast<long long>(minuend) - static_cast<long long>(subtrahend);
+    if (result < std::numeric_limits<int>::min() || result > std::numeric_limits<int>::max()) {
+        throw Error("subtracted total does not fit in int");
+    }
+    return static_cast<int>(result);
 }
 
 inline std::optional<int> constant_value(const Node& node) {
@@ -373,6 +382,17 @@ public:
         return left + constant(static_cast<int>(addend));
     }
 
+    /// Subtract an independent roll total from this roll total.
+    BasicRoll subtract(const BasicRoll& other) const {
+        if (const std::optional<int> right_value = constant_value(*other.node_)) {
+            return subtract_constant(*this, *right_value);
+        }
+        auto node = std::make_shared<Node>();
+        node->kind = Kind::subtract;
+        node->children = {node_, other.node_};
+        return BasicRoll{std::move(node)};
+    }
+
     friend BasicRoll operator+(const BasicRoll& left, const BasicRoll& right) {
         auto node = std::make_shared<Node>();
         node->kind = Kind::sum;
@@ -389,7 +409,11 @@ public:
     }
 
     friend BasicRoll operator-(const BasicRoll& left, int right) {
-        return left + BasicRoll::constant(-right);
+        return subtract_constant(left, right);
+    }
+
+    friend BasicRoll operator-(const BasicRoll& left, const BasicRoll& right) {
+        return left.subtract(right);
     }
 
     friend BasicRoll operator*(const BasicRoll& roll, int count) {
@@ -561,6 +585,9 @@ private:
                 }
                 return dist;
             }
+            case Kind::subtract:
+                return difference_odds(checked_odds(build_odds(*node.children.front())),
+                                       checked_odds(build_odds(*node.children.back())));
             case Kind::repeat: {
                 Odds child = build_odds(*node.children.front());
                 Odds dist = child.copy();
@@ -629,8 +656,37 @@ private:
         return dist;
     }
 
+    static Odds difference_odds(const Odds& left, const Odds& right) {
+        Odds dist = make_odds();
+        for (const auto& a : left.entries()) {
+            for (const auto& b : right.entries()) {
+                check_status(
+                    dist.add(subtract_total(a.data, b.data), weight_mul(a.weight, b.weight)),
+                    "subtract odds");
+                if (dist.size() > max_odds_entries) {
+                    throw Error("odds table exceeds " + std::to_string(max_odds_entries) +
+                                " outcomes");
+                }
+            }
+        }
+        return dist;
+    }
+
+    static bool subtract_right_needs_parens(const Node& node) {
+        return node.kind == Kind::sum || node.kind == Kind::subtract || node.kind == Kind::condition ||
+               (node.kind == Kind::repeat && !is_die_kind(node.children.front()->kind));
+    }
+
+    static std::string print_subtract_right(const Node& node) {
+        std::string body = print_node(node);
+        if (subtract_right_needs_parens(node)) {
+            body = "(" + body + ")";
+        }
+        return body;
+    }
+
     static bool multiply_operand_needs_parens(const Node& node) {
-        return node.kind == Kind::sum || node.kind == Kind::condition ||
+        return node.kind == Kind::sum || node.kind == Kind::subtract || node.kind == Kind::condition ||
                node.kind == Kind::multiply ||
                (node.kind == Kind::repeat && !is_die_kind(node.children.front()->kind));
     }
@@ -836,6 +892,13 @@ private:
                 }
                 return out;
             }
+            case Kind::subtract: {
+                std::string left_str = print_node(*node.children.front());
+                if (node.children.front()->kind == Kind::keep) {
+                    left_str = "(" + left_str + ")";
+                }
+                return left_str + "-" + print_subtract_right(*node.children.back());
+            }
             case Kind::repeat: {
                 const Node& child = *node.children.front();
                 if (child.kind == Kind::die) {
@@ -849,7 +912,8 @@ private:
             case Kind::condition: {
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
-                const bool wrap = child.kind == Kind::sum || child.kind == Kind::multiply ||
+                const bool wrap = child.kind == Kind::sum || child.kind == Kind::subtract ||
+                                  child.kind == Kind::multiply ||
                                   (child.kind == Kind::repeat &&
                                    !is_die_kind(child.children.front()->kind));
                 if (wrap) {
@@ -938,6 +1002,17 @@ private:
                     outcome.children.push_back(std::move(part));
                 }
                 return outcome;
+            case Kind::subtract: {
+                Outcome left_part = evaluate(*node.children.front(), rng);
+                Outcome right_part = evaluate(*node.children.back(), rng);
+                collect_dice(left_part, outcome.dice);
+                collect_dice(right_part, outcome.dice);
+                outcome.children.push_back(std::move(left_part));
+                outcome.children.push_back(std::move(right_part));
+                outcome.total =
+                    subtract_total(outcome.children[0].total, outcome.children[1].total);
+                return outcome;
+            }
             case Kind::repeat:
                 for (int i = 0; i < node.count; ++i) {
                     Outcome part = evaluate(*node.children.front(), rng);

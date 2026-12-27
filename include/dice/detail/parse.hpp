@@ -93,20 +93,9 @@ private:
             const char op = get();
             if (op == '+') {
                 left = left + parse_product();
-                continue;
+            } else {
+                left = left.subtract(parse_product());
             }
-            if (peek() == 'd') {
-                throw Error("only constant subtraction is supported");
-            }
-            if (!std::isdigit(static_cast<unsigned char>(peek())) && peek() != '-' &&
-                peek() != '(') {
-                throw Error("only constant subtraction is supported");
-            }
-            const std::optional<int> value = constant_value(*parse_product().node_);
-            if (!value) {
-                throw Error("only constant subtraction is supported");
-            }
-            left = Roll::subtract_constant(left, *value);
         }
         return parse_condition(left);
     }

@@ -169,6 +169,39 @@ void test_backend(const char* suite_name) {
     }
 
     {
+        const Roll diff = Roll::die(6).subtract(Roll::die(4));
+        const auto dist = diff.odds();
+        expect(dice::detail::weight_to_long_double(dist.total()) == 24.0L,
+               "d6-d4 total weight is 24");
+        expect(dist.find(-3) != nullptr && dist.find(5) != nullptr, "d6-d4 endpoints are -3 and 5");
+        expect(dice::detail::weight_to_long_double(mass_of(dist, -3)) == 1.0L,
+               "d6-d4 weight at -3 is 1");
+        expect(dice::detail::weight_to_long_double(mass_of(dist, 5)) == 1.0L,
+               "d6-d4 weight at 5 is 1");
+        expect(dice::detail::weight_to_long_double(mass_of(dist, 0)) == 4.0L,
+               "d6-d4 weight at 0 is 4");
+        expect(near(diff.mean(), 1.0L), "d6-d4 mean is 1");
+
+        const Roll grouped = (2 * Roll::die(12) + 3).subtract(Roll::die(4) + 3);
+        expect(grouped.odds().size() > 0, "(2d12+3)-(d4+3) odds are finite");
+        const Roll precedence = Roll::die(6).subtract(Roll::die(4).multiply(Roll::die(8)));
+        expect(near(precedence.mean(),
+                       Roll::die(6).mean() - Roll::die(4).multiply(Roll::die(8)).mean()),
+               "d6-d4*d8 respects multiply precedence");
+        expect(near(Roll::die(6).subtract(Roll::constant(2).multiply(3)).mean(),
+                       Roll::die(6).mean() - 6.0L),
+               "d6-2*3 binds multiply before subtraction");
+
+        std::mt19937_64 rng{101};
+        const auto outcome = diff.roll(rng);
+        expect(outcome.dice.size() == 2, "d6-d4 records two faces");
+        expect(outcome.total == outcome.dice[0] - outcome.dice[1], "d6-d4 total is the difference");
+        expect(outcome.children.size() == 2, "expression subtract keeps both operands");
+        expect(outcome.children[0].total - outcome.children[1].total == outcome.total,
+               "expression subtract child totals match");
+    }
+
+    {
         const Roll mixed = Roll::die(6) + Roll::die(8) + 2;
         expect(near(mixed.mean(), 3.5L + 4.5L + 2.0L), "mixed pool mean");
         const auto dist = mixed.odds();
@@ -379,6 +412,16 @@ void test_backend(const char* suite_name) {
             threw = true;
         }
         expect(threw, "INT_MIN * -1 roll throws");
+
+        threw = false;
+        try {
+            std::mt19937_64 overflow_rng{8};
+            (void)(Roll::constant(0) - Roll::constant(std::numeric_limits<int>::min()))
+                .roll(overflow_rng);
+        } catch (const dice::Error&) {
+            threw = true;
+        }
+        expect(threw, "0 - INT_MIN roll throws");
     }
 
     (void)suite_name;
@@ -407,6 +450,10 @@ void test_strings(Parse parse, Save save) {
     round_trip("6d6k2-4,6", "6d6k2,3,4,6");
     round_trip(" 4d6 k 2 - 4 ", "4d6k2,3,4");
     round_trip("(4d6k2)-4", "(4d6k2)-4");
+    round_trip("d6-d4", "1d6-1d4");
+    round_trip("d6-(d4-d2)", "1d6-(1d4-1d2)");
+    round_trip("(4d6k2)-d4", "(4d6k2)-1d4");
+    round_trip("2d12-(d4+3)", "2d12-(1d4+3)");
     round_trip("(4d6kh3)-1", "(4d6kh3)-1");
     round_trip("1d6+(4d6k2)-4", "1d6+(4d6k2)-4");
     round_trip("3(1d6>=4)", "3(1d6>=4)");
@@ -577,6 +624,24 @@ void test_strings(Parse parse, Save save) {
     expect(near(parse("d6+2*3").mean(), parse("d6").mean() + 6.0L), "parsed d6+2*3 binds multiply first");
     expect(near(parse("d6-2*3").mean(), parse("d6").mean() - 6.0L),
            "parsed d6-2*3 binds multiply before subtraction");
+    {
+        const auto d6_d4 = parse("d6-d4").odds();
+        expect(dice::detail::weight_to_long_double(d6_d4.total()) == 24.0L,
+               "parsed d6-d4 total weight is 24");
+        expect(d6_d4.find(0) != nullptr &&
+                   dice::detail::weight_to_long_double(d6_d4.find(0)->weight) == 4.0L,
+               "parsed d6-d4 weight at 0 is 4");
+        expect(d6_d4.find(-3) != nullptr &&
+                   dice::detail::weight_to_long_double(d6_d4.find(-3)->weight) == 1.0L &&
+                   d6_d4.find(5) != nullptr &&
+                   dice::detail::weight_to_long_double(d6_d4.find(5)->weight) == 1.0L,
+               "parsed d6-d4 endpoint weights are 1");
+    }
+    expect(near(parse("d6-d4").mean(), 1.0L), "parsed d6-d4 mean");
+    expect(near(parse("d6-2*d4").mean(), parse("d6").mean() - parse("2d4").mean()),
+           "parsed d6-2*d4 binds multiply before subtraction");
+    expect(near(parse("d6-d4>=0").mean(), parse("d6-d4").at_least(0)),
+           "parsed d6-d4>=0 checks the difference");
     expect(save(parse("2147483647*(d2*(0))")) == "2147483647*(1d2*0)",
            "constant product re-saves with grouping");
     expect(save(parse(save(parse("2147483647*(d2*(0))")))) == "2147483647*(1d2*0)",
@@ -644,9 +709,6 @@ void test_strings(Parse parse, Save save) {
     expect_throw("2d6*2147483648", "multiplier above INT_MAX throws");
     expect_throw("2d6*-2147483649", "multiplier below INT_MIN throws");
     expect_throw("2d6*", "missing multiplier throws");
-    expect_throw("d6-d4", "die subtraction still throws");
-    expect_throw("d6-2*d4", "subtracting a die product throws");
-
     {
         const auto dist = parse("1d46*1d46").odds();
         expect(dist.size() == 683, "d46*d46 has 683 distinct totals");
