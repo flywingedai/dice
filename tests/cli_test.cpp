@@ -176,6 +176,19 @@ int main(int argc, char** argv) {
     expect(!err.empty(), "negative sd writes stderr");
     expect(run_dice("analyze 2d6 1 nope", out, err) == 1, "non-numeric sd exits 1");
     expect(!err.empty(), "non-numeric sd writes stderr");
+    expect(run_dice("analyze 2 d6 3", out, err) == 1, "issue #46 split expression exits 1");
+    expect(out.empty(), "issue #46 split expression writes no stdout");
+    expect(!err.empty(), "issue #46 split expression writes stderr");
+    expect(run_dice("analyze '2d6' 1 2 3", out, err) == 0,
+           "issue #46 quoted expression with sd bands succeeds");
+    expect(out.find("\"expression\": \"2d6\"") != std::string::npos,
+           "issue #46 quoted expression reports 2d6");
+    expect(out.find("{\"sd\": 3, \"low\": -0.2457, \"high\": 14.25, \"percent\": 100}") !=
+               std::string::npos,
+           "issue #46 quoted expression includes 3sd band");
+    expect(out.find("\"sd\": 1") < out.find("\"sd\": 2") &&
+               out.find("\"sd\": 2") < out.find("\"sd\": 3"),
+           "issue #46 quoted expression prints 1sd, 2sd, then 3sd");
     expect(run_dice("analyze", out, err) == 1, "analyze without expression exits 1");
     expect(!err.empty(), "analyze without expression writes stderr");
     expect(run_dice("analyze nope", out, err) == 1, "invalid analyze expression exits 1");
