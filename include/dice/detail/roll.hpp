@@ -1026,6 +1026,11 @@ private:
             out << (node.keep_high ? "kh" : "kl") << node.ranks.size();
             return out.str();
         }
+        // `klN` alone means keep the lowest N dice; use `klN-N` for a single low rank above 1.
+        if (!node.keep_high && node.ranks.size() == 1 && node.ranks.front() > 1) {
+            out << "kl" << node.ranks.front() << '-' << node.ranks.front();
+            return out.str();
+        }
         out << (node.keep_high ? "k" : "kl");
         for (std::size_t i = 0; i < node.ranks.size(); ++i) {
             if (i != 0) {
@@ -1113,7 +1118,8 @@ private:
                 const Node& child = *node.children.front();
                 std::string body = print_node(child);
                 const bool wrap = child.kind == Kind::sum || child.kind == Kind::subtract ||
-                                  child.kind == Kind::multiply || child.kind == Kind::divide ||
+                                  child.kind == Kind::condition || child.kind == Kind::multiply ||
+                                  child.kind == Kind::divide ||
                                   (child.kind == Kind::repeat &&
                                    !is_die_kind(child.children.front()->kind));
                 if (wrap) {

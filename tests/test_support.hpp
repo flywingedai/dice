@@ -630,6 +630,10 @@ void test_strings(Parse parse, Save save) {
     round_trip("d6+d4*d8", "1d6+1d4*1d8");
     round_trip("d6*d4>=20", "(1d6*1d4)>=20");
     round_trip("2d20kh1>=15", "2d20kh1>=15");
+    round_trip("2d20kl2-2", "2d20kl2-2");
+    round_trip("(d6>=4)>=1", "(1d6>=4)>=1");
+    round_trip("(1d6>=4)>=1", "(1d6>=4)>=1");
+    round_trip("(2d20kh1>=15)>=1", "(2d20kh1>=15)>=1");
     round_trip("d{1:1,6:2}", "1d{1:1,6:2}");
     round_trip("  d { 1 : 1 , 6 : 2 }  ", "1d{1:1,6:2}");
     round_trip("3d{1:1,6:2}", "3d{1:1,6:2}");
@@ -985,4 +989,58 @@ void test_strings(Parse parse, Save save) {
         always_threw = true;
     }
     expect(always_threw, "parsed always-true explode throws");
+}
+
+template <class Roll, class Parse, class Save>
+void test_semantic_round_trips(Parse parse, Save save) {
+    using odds_type = typename Roll::odds_type;
+
+    auto distributions_match = [](const odds_type& left, const odds_type& right) {
+        if (left.size() != right.size()) {
+            return false;
+        }
+        for (const auto& entry : left.entries()) {
+            const auto* other = right.find(entry.data);
+            if (other == nullptr || entry.weight != other->weight) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    auto semantic_round_trip = [&](const char* input) {
+        const Roll original = parse(input);
+        const std::string saved = save(original);
+        Roll replayed;
+        bool parsed = false;
+        try {
+            replayed = parse(saved);
+            parsed = true;
+        } catch (const dice::Error&) {
+        }
+        expect(parsed, input);
+        if (!parsed) {
+            return;
+        }
+        expect(distributions_match(original.odds(), replayed.odds()), input);
+        expect(save(replayed) == saved, input);
+    };
+
+    semantic_round_trip("2d20kl2-2");
+    semantic_round_trip("(d6>=4)>=1");
+    semantic_round_trip("(1d6>=4)>=1");
+    semantic_round_trip("(d6>=4)[0,1]");
+    semantic_round_trip("((1d6+2)-1)>=6");
+    semantic_round_trip("(1d20+5)[13,18]");
+    semantic_round_trip("(2d6*3)>=20");
+    semantic_round_trip("(4d6k2)-4");
+    semantic_round_trip("1d6+(4d6k2)-4");
+    semantic_round_trip("1d6+((4d6k2)-4)");
+    semantic_round_trip("(d6>=4)-d2");
+    semantic_round_trip("(4d6kl2)-2");
+    semantic_round_trip("3d6kl2-2");
+    semantic_round_trip("4d6k2-2");
+    semantic_round_trip("1d6+(1d8+2)");
+    semantic_round_trip("(2147483646+1)");
+    semantic_round_trip("(2d20kh1>=15)>=1");
 }
