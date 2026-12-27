@@ -369,6 +369,15 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d20kh1", "2d20kh1");
     round_trip("2d20kl1", "2d20kl1");
     round_trip("4d6k2,3", "4d6k2,3");
+    round_trip("4d6k2-4", "4d6k2,3,4");
+    round_trip("4d6kh2-4", "4d6k2,3,4");
+    round_trip("4d6kl2-4", "4d6kl2,3,4");
+    round_trip("4d6k2-2", "4d6k2");
+    round_trip("6d6k2-4,6", "6d6k2,3,4,6");
+    round_trip(" 4d6 k 2 - 4 ", "4d6k2,3,4");
+    round_trip("(4d6k2)-4", "(4d6k2)-4");
+    round_trip("(4d6kh3)-1", "(4d6kh3)-1");
+    round_trip("1d6+(4d6k2)-4", "1d6+(4d6k2)-4");
     round_trip("3(1d6>=4)", "3(1d6>=4)");
     round_trip("(1d6>=4)+1", "(1d6>=4)+1");
     round_trip("1d6+(1d6>=4)", "1d6+(1d6>=4)");
@@ -380,6 +389,18 @@ void test_strings(Parse parse, Save save) {
     round_trip("2d6-1>=10", "(2d6-1)>=10");
     round_trip("1d6+2-1>=6", "(1d6+2-1)>=6");
     round_trip("1d6==6", "1d6==6");
+    round_trip("1d6[3,5]", "1d6[3,5]");
+    round_trip(" 1d6 [ 3 , 5 ] ", "1d6[3,5]");
+    round_trip("2d6[8,10]", "2d6[8,10]");
+    round_trip("3(1d6[4,6])", "3(1d6[4,6])");
+    round_trip("1d6[3,3]", "1d6[3,3]");
+    round_trip("1d6[-2,3]", "1d6[-2,3]");
+    round_trip("1d20+5[13,18]", "(1d20+5)[13,18]");
+    round_trip("(1d20+5)[13,18]", "(1d20+5)[13,18]");
+    round_trip("2d6-1[8,10]", "(2d6-1)[8,10]");
+    round_trip("2d6*3[18,24]", "(2d6*3)[18,24]");
+    round_trip("(1d6[3,5])+1", "(1d6[3,5])+1");
+    round_trip("1d6+(1d6[3,5])", "1d6+(1d6[3,5])");
     round_trip("1d6!=1", "1d6!=1");
     round_trip("1d6!=6", "1d6!=6");
     round_trip("1d6>3", "1d6>3");
@@ -453,6 +474,33 @@ void test_strings(Parse parse, Save save) {
            "parsed 2d6-1>=10 checks the subtracted total");
     expect(near(parse("1d6+2-1>=6").mean(), parse("1d6+2-1").at_least(6)),
            "parsed mixed add-subtract condition checks the total");
+    expect(near(parse("1d6[3,5]").mean(), parse("1d6").range(3, 5)),
+           "parsed 1d6[3,5] checks the range");
+    expect(parse("1d6[3,5]").odds().find(0) != nullptr &&
+               parse("1d6[3,5]").odds().find(1) != nullptr &&
+               parse("1d6[3,5]").odds().find(2) == nullptr,
+           "parsed 1d6[3,5] is a 0/1 check");
+    expect(near(parse("2d6[8,10]").mean(), parse("2d6").range(8, 10)),
+           "parsed 2d6[8,10] checks the sum");
+    expect(near(parse("3(1d6[4,6])").mean(), 1.5L), "parsed range success count mean");
+    expect(near(parse("1d6[3,3]").mean(), parse("1d6==3").mean()),
+           "parsed 1d6[3,3] matches 1d6==3");
+    expect(near(parse("1d20+5[13,18]").mean(), parse("1d20+5").range(13, 18)),
+           "parsed 1d20+5[13,18] checks the additive total");
+    expect(near(parse("(1d20+5)[13,18]").mean(), parse("1d20+5[13,18]").mean()),
+           "parenthesized additive range matches");
+    expect(near(parse("4d6k2-4").mean(), parse("4d6k2,3,4").mean()),
+           "parsed 4d6k2-4 matches rank list");
+    expect(near(parse("4d6kh2-4").mean(), parse("4d6k2,3,4").mean()),
+           "parsed 4d6kh2-4 matches rank list");
+    expect(near(parse("4d6kl2-4").mean(), parse("4d6kl2,3,4").mean()),
+           "parsed 4d6kl2-4 matches lowest rank list");
+    expect(near(parse("4d6k2-2").mean(), parse("4d6k2").mean()), "parsed 4d6k2-2 keeps rank 2");
+    expect(near(parse("6d6k2-4,6").mean(), parse("6d6k2,3,4,6").mean()),
+           "parsed 6d6k2-4,6 matches mixed rank list");
+    expect(near(parse("(4d6k2)-4").mean(), parse("4d6k2").mean() - 4.0L),
+           "parsed (4d6k2)-4 still subtracts");
+    expect(parse("(4d6k2)-4").odds().find(-3) != nullptr, "parsed (4d6k2)-4 includes negative totals");
     expect(near(parse("2d20kh1").mean(), 13.825L), "parsed advantage mean");
     expect(near(parse("2d20kh1>=15").mean(), parse("2d20kh1").at_least(15)),
            "keep then condition");
@@ -495,6 +543,16 @@ void test_strings(Parse parse, Save save) {
 
     expect_throw("3d6+", "invalid roll string throws");
     expect_throw("1d6>=4+1", "unparenthesized comparison then add throws");
+    expect_throw("1d6[5,3]", "reversed range condition throws");
+    expect_throw("1d6[3,5]+1", "unparenthesized range then add throws");
+    expect_throw("1d6[3,5", "unclosed range condition throws");
+    expect_throw("1d6[3 5]", "range condition missing comma throws");
+    expect_throw("4d6k4-2", "reversed keep rank span throws");
+    expect_throw("4d6kh4-2", "reversed kh rank span throws");
+    expect_throw("4d6kl4-2", "reversed kl rank span throws");
+    expect_throw("4d6k2-5", "keep rank span above times throws");
+    expect_throw("4d6k2-4,6", "keep rank list with out-of-range rank throws");
+    expect_throw("4d6k1-11", "keep rank span wider than times limit throws");
     expect_throw("9999999999d6", "overflowing count throws");
     expect_throw("2147483648d6", "count above INT_MAX throws");
     expect_throw("d9999999999", "overflowing sides throws");

@@ -25,6 +25,8 @@ Internal release for use before a public 1.0.0.
 
 ### Added
 
+- Range conditions: `1d6[3,5]` checks that the total is in `[3, 5]` (#29).
+- Keep-rank spans: `4d6k2-4` keeps ranks 2, 3, and 4. Subtract after keep with parentheses, as in `(4d6k2)-4` (#29).
 - Face multiplication: `2d6*3` and `Roll::multiply` (#8).
 - Weighted dice: `d{1:1,6:2}` and `weighted()` (#9).
 - `dice analyze` and library `median()` / `stddev()` (#17).
