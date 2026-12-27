@@ -1,19 +1,81 @@
 #include "test_support.hpp"
 
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
 std::string g_dice;
 fs::path g_config;
+
+class ScopedTempDir {
+public:
+    explicit ScopedTempDir(const char* prefix) {
+        const fs::path pattern =
+            fs::temp_directory_path() / (std::string(prefix) + "XXXXXX");
+        const std::string pattern_string = pattern.string();
+        buffer_.assign(pattern_string.begin(), pattern_string.end());
+        buffer_.push_back('\0');
+        if (::mkdtemp(buffer_.data()) == nullptr) {
+            throw std::runtime_error("mkdtemp failed for cli test temp directory");
+        }
+        path_ = fs::path(buffer_.data());
+    }
+
+    ScopedTempDir(const ScopedTempDir&) = delete;
+    ScopedTempDir& operator=(const ScopedTempDir&) = delete;
+
+    ~ScopedTempDir() {
+        if (!path_.empty()) {
+            std::error_code ec;
+            fs::remove_all(path_, ec);
+        }
+    }
+
+    const fs::path& path() const { return path_; }
+
+private:
+    std::vector<char> buffer_;
+    fs::path path_;
+};
+
+fs::path read_self_executable() {
+    std::vector<char> buffer(4096);
+    const ssize_t length = ::readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
+    if (length < 0) {
+        throw std::runtime_error("readlink(/proc/self/exe) failed");
+    }
+    if (length >= static_cast<ssize_t>(buffer.size() - 1)) {
+        throw std::runtime_error("readlink(/proc/self/exe) path truncated");
+    }
+    buffer[static_cast<std::size_t>(length)] = '\0';
+    return fs::path(buffer.data());
+}
+
+void write_text_file(const fs::path& path, const std::string& text) {
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) {
+        throw std::runtime_error("could not create directories for " + path.string());
+    }
+    std::ofstream out(path);
+    if (!out) {
+        throw std::runtime_error("could not write " + path.string());
+    }
+    out << text;
+}
 
 std::string read_file(const fs::path& path) {
     std::ifstream in(path);
@@ -38,6 +100,10 @@ std::string json_expression(const std::string& json) {
 
 int run_dice_env(const std::string& env, const std::string& args, std::string& out,
                  std::string& err) {
+    if (g_config.empty()) {
+        err = "cli test config directory is not set";
+        return -1;
+    }
     const fs::path out_path = g_config / "stdout.txt";
     const fs::path err_path = g_config / "stderr.txt";
     const std::string command = env + " \"" + g_dice + "\" " + args + " >\"" + out_path.string() +
@@ -53,6 +119,57 @@ int run_dice_env(const std::string& env, const std::string& args, std::string& o
 
 int run_dice(const std::string& args, std::string& out, std::string& err) {
     return run_dice_env("XDG_CONFIG_HOME=\"" + g_config.string() + "\"", args, out, err);
+}
+
+bool concurrent_full_invocations_isolated(const fs::path& self_exe, const std::string& dice) {
+    try {
+        ScopedTempDir sentinel_home("dice-cli-sentinel-home-");
+        ScopedTempDir child_a_xdg("dice-cli-conc-a-xdg-");
+        ScopedTempDir child_b_xdg("dice-cli-conc-b-xdg-");
+        const fs::path sentinel_mode = sentinel_home.path() / ".config" / "dice" / "mode";
+        const std::string sentinel_text = "unchanged-external-config-sentinel\n";
+        write_text_file(sentinel_mode, sentinel_text);
+
+        const auto spawn = [&](const ScopedTempDir& xdg) -> pid_t {
+            const pid_t child = fork();
+            if (child != 0) {
+                return child;
+            }
+            if (setenv("HOME", sentinel_home.path().c_str(), 1) != 0) {
+                _exit(126);
+            }
+            if (setenv("XDG_CONFIG_HOME", xdg.path().c_str(), 1) != 0) {
+                _exit(126);
+            }
+            if (setenv("DICE_CLI_TEST_NO_CONCURRENT", "1", 1) != 0) {
+                _exit(126);
+            }
+            execl(self_exe.c_str(), self_exe.filename().c_str(), dice.c_str(),
+                  static_cast<char*>(nullptr));
+            _exit(127);
+        };
+
+        const pid_t first = spawn(child_a_xdg);
+        const pid_t second = spawn(child_b_xdg);
+        if (first < 0 || second < 0) {
+            return false;
+        }
+
+        bool ok = true;
+        for (const pid_t child : {first, second}) {
+            int status = 0;
+            if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+                ok = false;
+            }
+        }
+
+        if (!fs::exists(sentinel_mode) || read_file(sentinel_mode) != sentinel_text) {
+            ok = false;
+        }
+        return ok;
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 std::string extreme_analyze_sd() {
@@ -90,12 +207,18 @@ int main(int argc, char** argv) {
         return 1;
     }
     g_dice = argv[1];
-    g_config = fs::temp_directory_path() / "dice-cli-test";
-    fs::remove_all(g_config);
-    fs::create_directories(g_config);
+    try {
+        ScopedTempDir config_dir("dice-cli-test-");
+        g_config = config_dir.path();
 
-    std::string out;
-    std::string err;
+        std::string out;
+        std::string err;
+
+        if (std::getenv("DICE_CLI_TEST_NO_CONCURRENT") == nullptr) {
+            const fs::path self_exe = read_self_executable();
+            expect(concurrent_full_invocations_isolated(self_exe, g_dice),
+                   "two concurrent dice_cli_test runs stay isolated");
+        }
 
     expect(run_dice("--version", out, err) == 0 && out == "0.1.1\n", "--version prints 0.1.1");
     expect(run_dice("mode", out, err) == 0 && out == "int\n", "default mode is int");
@@ -629,6 +752,12 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '100(4d6>=14)'", out, err) == 0, "issue #44 huge pool odds succeeds");
     expect(odds_percents_are_finite(out), "huge pool odds percents are finite decimals");
 
-    fs::remove_all(g_config);
-    return finish_tests("dice_cli_test");
+        return finish_tests("dice_cli_test");
+    } catch (const fs::filesystem_error& ex) {
+        std::cerr << "dice_cli_test setup failed: " << ex.what() << '\n';
+        return 1;
+    } catch (const std::exception& ex) {
+        std::cerr << "dice_cli_test setup failed: " << ex.what() << '\n';
+        return 1;
+    }
 }
