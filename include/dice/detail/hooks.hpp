@@ -3,6 +3,8 @@
 #include "dice/error.hpp"
 #include "odds/bigint.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <type_traits>
@@ -103,6 +105,91 @@ template <class Weight>
 Weight weight_add(Weight left, const Weight& right) {
     left += right;
     return left;
+}
+
+/// Smallest total whose cumulative mass is at least 50%.
+template <class Odds>
+int median_from_odds_table(const Odds& dist) {
+    using Weight = std::decay_t<decltype(dist.total())>;
+    const Weight& total = dist.total();
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        if (total.is_zero()) {
+            throw Error("median of an empty roll");
+        }
+        auto entries = dist.entries();
+        std::sort(entries.begin(), entries.end(),
+                  [](const auto& left, const auto& right) { return left.data < right.data; });
+        Weight cumulative{};
+        for (const auto& entry : entries) {
+            cumulative = weight_add(cumulative, entry.weight);
+            if (weight_reaches_median_mass(cumulative, total)) {
+                return entry.data;
+            }
+        }
+        return entries.back().data;
+    }
+    const long double total_ld = weight_to_long_double(total);
+    if (total_ld == 0.0L) {
+        throw Error("median of an empty roll");
+    }
+    auto entries = dist.entries();
+    std::sort(entries.begin(), entries.end(),
+              [](const auto& left, const auto& right) { return left.data < right.data; });
+    long double cumulative = 0.0L;
+    const long double half = total_ld / 2.0L;
+    for (const auto& entry : entries) {
+        cumulative += weight_to_long_double(entry.weight);
+        if (cumulative >= half) {
+            return entry.data;
+        }
+    }
+    return entries.back().data;
+}
+
+/// Population standard deviation of totals in `dist`.
+template <class Odds>
+long double stddev_from_odds_table(const Odds& dist) {
+    using Weight = std::decay_t<decltype(dist.total())>;
+    const Weight& total = dist.total();
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        if (total.is_zero()) {
+            throw Error("stddev of an empty roll");
+        }
+    } else if (weight_to_long_double(total) == 0.0L) {
+        throw Error("stddev of an empty roll");
+    }
+    const long double mu = mean_from_odds_table(dist);
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        long double sq = 0.0L;
+        for (const auto& entry : dist.entries()) {
+            const long double delta = static_cast<long double>(entry.data) - mu;
+            sq += delta * delta * weight_fraction_as_double(entry.weight, total);
+        }
+        return std::sqrt(sq);
+    }
+    const long double total_ld = weight_to_long_double(total);
+    long double sq = 0.0L;
+    for (const auto& entry : dist.entries()) {
+        const long double delta = static_cast<long double>(entry.data) - mu;
+        sq += delta * delta * weight_to_long_double(entry.weight);
+    }
+    return std::sqrt(sq / total_ld);
+}
+
+template <class Odds>
+double range_fraction_from_odds_table(const Odds& dist, int lo, int hi) {
+    using Weight = std::decay_t<decltype(dist.total())>;
+    const Weight& total = dist.total();
+    if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+        if (total.is_zero()) {
+            throw Error("probability of an empty roll");
+        }
+    } else if (weight_to_long_double(total) == 0.0L) {
+        throw Error("probability of an empty roll");
+    }
+    const auto mass =
+        dist.condition_weight([&](const auto& entry) { return entry.data >= lo && entry.data <= hi; });
+    return weight_fraction_as_double(mass, total);
 }
 
 template <class Weight>

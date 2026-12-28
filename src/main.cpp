@@ -1,3 +1,4 @@
+#include "cli_analyze.hpp"
 #include "dice/dice.hpp"
 #include "dice/version.hpp"
 #include "odds/bigint.hpp"
@@ -19,11 +20,11 @@
 
 namespace {
 
-enum class Mode { integer, floating };
-
-[[noreturn]] void fail(const std::string& message) {
-    throw dice::Error(message);
-}
+using dice_cli::Mode;
+using dice_cli::fail;
+using dice_cli::json_escape;
+using dice_cli::mode_name;
+using dice_cli::print_analyze;
 
 std::string join_args(int argc, char** argv, int start) {
     std::string text;
@@ -54,10 +55,6 @@ Mode parse_mode(std::string_view text) {
         return Mode::floating;
     }
     fail("mode must be int or float");
-}
-
-const char* mode_name(Mode mode) {
-    return mode == Mode::integer ? "int" : "float";
 }
 
 Mode load_mode() {
@@ -127,29 +124,6 @@ void print_roll(const dice::Outcome& outcome) {
     std::cout << '\n' << "total " << outcome.total << '\n';
 }
 
-std::string json_escape(std::string_view text) {
-    std::string out;
-    out.push_back('"');
-    for (char ch : text) {
-        switch (ch) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            default:
-                out.push_back(ch);
-                break;
-        }
-    }
-    out.push_back('"');
-    return out;
-}
-
 template <class Roll>
 void print_odds(const Roll& roll, Mode mode) {
     auto meta = roll.odds_with_metadata();
@@ -182,102 +156,6 @@ void print_odds(const Roll& roll, Mode mode) {
         std::cout << '\n' << "  ";
     }
     std::cout << "]\n}\n";
-}
-
-void append_stat(std::ostringstream& out, long double value) {
-    out << std::defaultfloat << std::setprecision(4) << value;
-}
-
-void require_finite(long double value, const char* what) {
-    if (!std::isfinite(value)) {
-        fail(std::string(what) + " is not representable");
-    }
-}
-
-template <class Roll>
-double band_percent(const Roll& roll, long double low, long double high) {
-    const long double lo = std::ceil(low);
-    const long double hi = std::floor(high);
-    if (lo > hi || lo > static_cast<long double>(std::numeric_limits<int>::max()) ||
-        hi < static_cast<long double>(std::numeric_limits<int>::min())) {
-        return 0.0;
-    }
-    const int lo_i = lo < static_cast<long double>(std::numeric_limits<int>::min())
-                         ? std::numeric_limits<int>::min()
-                         : static_cast<int>(lo);
-    const int hi_i = hi > static_cast<long double>(std::numeric_limits<int>::max())
-                         ? std::numeric_limits<int>::max()
-                         : static_cast<int>(hi);
-    return 100.0 * roll.range(lo_i, hi_i);
-}
-
-struct AnalyzeBand {
-    long double sd;
-    long double low;
-    long double high;
-    double percent;
-};
-
-template <class Roll>
-std::vector<AnalyzeBand> analyze_bands(const Roll& roll, long double mu, long double sigma,
-                                       const std::vector<long double>& sds) {
-    require_finite(mu, "analyze mean");
-    require_finite(sigma, "analyze stddev");
-
-    std::vector<AnalyzeBand> bands;
-    bands.reserve(sds.size());
-    for (const long double sd : sds) {
-        require_finite(sd, "analyze sd");
-        const long double low = mu - sd * sigma;
-        const long double high = mu + sd * sigma;
-        require_finite(low, "analyze band bound");
-        require_finite(high, "analyze band bound");
-        const double percent = band_percent(roll, low, high);
-        if (!std::isfinite(percent)) {
-            fail("analyze band percent is not representable");
-        }
-        bands.push_back({sd, low, high, percent});
-    }
-    return bands;
-}
-
-template <class Roll>
-std::string render_analyze_json(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
-    const long double mu = roll.mean();
-    const int mid = roll.median();
-    const long double sigma = roll.stddev();
-    const std::vector<AnalyzeBand> bands = analyze_bands(roll, mu, sigma, sds);
-
-    std::ostringstream json;
-    json << "{\n"
-         << "  \"mode\": " << json_escape(mode_name(mode)) << ",\n"
-         << "  \"expression\": " << json_escape(roll.str()) << ",\n"
-         << "  \"complete\": " << (roll.odds_complete() ? "true" : "false") << ",\n"
-         << "  \"mean\": ";
-    append_stat(json, mu);
-    json << ",\n  \"median\": " << mid << ",\n  \"stddev\": ";
-    append_stat(json, sigma);
-    json << ",\n  \"bands\": [";
-    for (std::size_t i = 0; i < bands.size(); ++i) {
-        const AnalyzeBand& band = bands[i];
-        json << (i == 0 ? "\n" : ",\n") << "    {\"sd\": ";
-        append_stat(json, band.sd);
-        json << ", \"low\": ";
-        append_stat(json, band.low);
-        json << ", \"high\": ";
-        append_stat(json, band.high);
-        json << ", \"percent\": " << std::defaultfloat << std::setprecision(4) << band.percent << '}';
-    }
-    if (!bands.empty()) {
-        json << '\n' << "  ";
-    }
-    json << "]\n}\n";
-    return json.str();
-}
-
-template <class Roll>
-void print_analyze(const Roll& roll, Mode mode, const std::vector<long double>& sds) {
-    std::cout << render_analyze_json(roll, mode, sds);
 }
 
 int run(int argc, char** argv) {
