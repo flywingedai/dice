@@ -159,7 +159,7 @@ A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at
 
 ## Analyze output
 
-`dice analyze <expr>` takes one expression argument, then optional positive `sd` band arguments. Expressions with spaces must be quoted (`dice analyze '2 d6' 3`), the same rule as for `roll` and `odds`. Unquoted `dice analyze 2 d6 3` is rejected instead of joining tokens into a different expression. The command prints mean, median, stddev, and the 1σ band. Extra `sd` arguments add those bands. The 1σ band is always first; later bands follow the extra arguments in the order given, and each `sd` is printed once. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output. When `"complete"` is false, those statistics describe only the truncated table shown by `odds`, not necessarily the true distribution.
+`dice analyze <expr>` takes one expression argument, then optional positive `sd` band arguments. Unlike `roll` and `odds`, it does not join split argv tokens into one expression: unquoted `dice analyze 2 d6 3` is rejected instead of analyzing `2d63`. Quote expressions that contain spaces (`dice analyze '2 d6' 3`). `roll` and `odds` still join unquoted tokens (`dice roll 2 d6` rolls `2d6`). The command prints mean, median, stddev, and the 1σ band. Extra `sd` arguments add those bands. The 1σ band is always first; later bands follow the extra arguments in the order given, and each `sd` is printed once. Values come from the finished odds table: mean is the expected total, median is the smallest total whose cumulative mass is at least 50%, and stddev is the population standard deviation. Band `low`/`high` are `mean ± sd * stddev`. Band `percent` is the chance the total lies in `[low, high]`. `mean`, `median`, `stddev`, `low`, and `high` use 4 significant figures when they are not integers. `percent` matches odds output. When `"complete"` is false, those statistics describe only the truncated table shown by `odds`, not necessarily the true distribution.
 
 ```json
 {
@@ -212,11 +212,11 @@ target_link_libraries(my_app PRIVATE dice::dice)
 Or use an installed package. Both `odds` 0.1.1 and `dice` must be installed, and CMake must be able to find both packages. Set `CMAKE_PREFIX_PATH` if they are not in a default prefix.
 
 ```cmake
-find_package(dice 0.1.1 REQUIRED)
+find_package(dice 0.1.2 REQUIRED)
 target_link_libraries(my_app PRIVATE dice::dice)
 ```
 
-Include the umbrella header or a single backend. `dice/version.hpp` defines `DICE_VERSION` (`"0.1.1"`). Dice headers include `odds`.
+Include the umbrella header or a single backend. `dice/version.hpp` defines `DICE_VERSION` (`"0.1.2"`). Dice headers include `odds`.
 
 ```cpp
 #include <dice/dice.hpp>
