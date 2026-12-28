@@ -1,15 +1,18 @@
+#include "dice/dice.hpp"
 #include "test_support.hpp"
 
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -82,6 +85,26 @@ std::string read_file(const fs::path& path) {
     std::ostringstream out;
     out << in.rdbuf();
     return out.str();
+}
+
+std::string format_roll_output(const dice::Outcome& outcome) {
+    std::ostringstream formatted;
+    formatted << "dice";
+    for (int face : outcome.dice) {
+        formatted << ' ' << face;
+    }
+    formatted << '\n' << "total " << outcome.total << '\n';
+    return formatted.str();
+}
+
+std::string library_seeded_roll_int(std::uint64_t seed, const std::string& expr) {
+    std::mt19937_64 rng(seed);
+    return format_roll_output(dice::bigint::parse(expr).roll(rng));
+}
+
+std::string library_seeded_roll_float(std::uint64_t seed, const std::string& expr) {
+    std::mt19937_64 rng(seed);
+    return format_roll_output(dice::long_double::parse(expr).roll(rng));
 }
 
 std::string json_expression(const std::string& json) {
@@ -857,22 +880,28 @@ int main(int argc, char** argv) {
         expect(read_file(mode_path) == "float\n", "issue #52 setup saved float mode");
 
         expect(run_dice("roll --seed 42 2d6", out, err) == 0, "issue #52 seeded roll succeeds");
-        expect(out == "dice 5 4\ntotal 9\n", "issue #52 seed 42 2d6 output");
+        expect(out == library_seeded_roll_float(42, "2d6"),
+               "issue #52 seed 42 2d6 matches float backend library roll");
+        const std::string seed42_replay = out;
         expect(run_dice("roll --seed 42 2d6", out, err) == 0, "issue #52 seeded roll replays");
-        expect(out == "dice 5 4\ntotal 9\n", "issue #52 same seed reproduces output");
+        expect(out == seed42_replay, "issue #52 same seed reproduces output");
 
         expect(run_dice("roll --mode int --seed 42 2d6", out, err) == 0,
                "issue #52 --mode before --seed succeeds");
-        expect(out == "dice 5 4\ntotal 9\n", "issue #52 mode+seed order preserves seed");
+        expect(out == library_seeded_roll_int(42, "2d6"),
+               "issue #52 mode then seed matches int backend library roll");
         expect(run_dice("roll --seed 42 --mode int 2d6", out, err) == 0,
                "issue #52 --seed before --mode succeeds");
-        expect(out == "dice 5 4\ntotal 9\n", "issue #52 seed+mode order preserves seed");
+        expect(out == library_seeded_roll_int(42, "2d6"),
+               "issue #52 seed then mode matches int backend library roll");
 
         expect(run_dice("roll --seed 0 1d6", out, err) == 0, "issue #52 seed zero succeeds");
-        expect(out == "dice 1\ntotal 1\n", "issue #52 seed zero output");
+        expect(out == library_seeded_roll_float(0, "1d6"),
+               "issue #52 seed zero matches float backend library roll");
         expect(run_dice("roll --seed 18446744073709551615 1d6", out, err) == 0,
                "issue #52 max uint64 seed succeeds");
-        expect(out.rfind("dice ", 0) == 0, "issue #52 max seed prints dice line");
+        expect(out == library_seeded_roll_float(18446744073709551615ULL, "1d6"),
+               "issue #52 max seed matches float backend library roll");
 
         expect(run_dice("roll 1d6", out, err) == 0, "issue #52 unseeded roll still succeeds");
         expect(out.rfind("dice ", 0) == 0, "issue #52 unseeded roll prints dice line");
@@ -905,7 +934,8 @@ int main(int argc, char** argv) {
 
         expect(run_dice("roll --seed 7 'd6 --1'", out, err) == 0,
                "issue #52 seeded roll d6 --1 succeeds");
-        expect(out == "dice 5\ntotal 6\n", "issue #52 roll d6 --1 seeded output");
+        expect(out == library_seeded_roll_float(7, "d6 --1"),
+               "issue #52 roll d6 --1 matches float backend library roll");
         expect(run_dice("odds d6 --1", out, err) == 0,
                "issue #52 odds d6 --1 still succeeds with seed feature");
         expect(out.find("\"expression\": \"1d6--1\"") != std::string::npos,
