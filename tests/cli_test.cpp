@@ -850,6 +850,70 @@ int main(int argc, char** argv) {
         write_text_file(mode_path, "int\n");
     }
 
+    // Issue #52: optional --seed on roll for reproducible output.
+    {
+        const fs::path mode_path = g_config / "dice" / "mode";
+        write_text_file(mode_path, "float\n");
+        expect(read_file(mode_path) == "float\n", "issue #52 setup saved float mode");
+
+        expect(run_dice("roll --seed 42 2d6", out, err) == 0, "issue #52 seeded roll succeeds");
+        expect(out == "dice 5 4\ntotal 9\n", "issue #52 seed 42 2d6 output");
+        expect(run_dice("roll --seed 42 2d6", out, err) == 0, "issue #52 seeded roll replays");
+        expect(out == "dice 5 4\ntotal 9\n", "issue #52 same seed reproduces output");
+
+        expect(run_dice("roll --mode int --seed 42 2d6", out, err) == 0,
+               "issue #52 --mode before --seed succeeds");
+        expect(out == "dice 5 4\ntotal 9\n", "issue #52 mode+seed order preserves seed");
+        expect(run_dice("roll --seed 42 --mode int 2d6", out, err) == 0,
+               "issue #52 --seed before --mode succeeds");
+        expect(out == "dice 5 4\ntotal 9\n", "issue #52 seed+mode order preserves seed");
+
+        expect(run_dice("roll --seed 0 1d6", out, err) == 0, "issue #52 seed zero succeeds");
+        expect(out == "dice 1\ntotal 1\n", "issue #52 seed zero output");
+        expect(run_dice("roll --seed 18446744073709551615 1d6", out, err) == 0,
+               "issue #52 max uint64 seed succeeds");
+        expect(out.rfind("dice ", 0) == 0, "issue #52 max seed prints dice line");
+
+        expect(run_dice("roll 1d6", out, err) == 0, "issue #52 unseeded roll still succeeds");
+        expect(out.rfind("dice ", 0) == 0, "issue #52 unseeded roll prints dice line");
+        expect(read_file(mode_path) == "float\n", "issue #52 roll leaves saved mode unchanged");
+
+        expect(run_dice("roll --seed", out, err) == 1, "issue #52 bare --seed exits 1");
+        expect(!err.empty(), "issue #52 bare --seed writes stderr");
+        expect(run_dice("roll --seed -1 1d6", out, err) == 1,
+               "issue #52 negative seed exits 1");
+        expect(!err.empty(), "issue #52 negative seed writes stderr");
+        expect(run_dice("roll --seed foo 1d6", out, err) == 1,
+               "issue #52 malformed seed exits 1");
+        expect(!err.empty(), "issue #52 malformed seed writes stderr");
+        expect(run_dice("roll --seed 18446744073709551616 1d6", out, err) == 1,
+               "issue #52 out-of-range seed exits 1");
+        expect(!err.empty(), "issue #52 out-of-range seed writes stderr");
+        expect(run_dice("roll --seed 0 --seed 1 1d6", out, err) == 1,
+               "issue #52 duplicate --seed exits 1");
+        expect(!err.empty(), "issue #52 duplicate --seed writes stderr");
+
+        expect(run_dice("roll 1d6 --seed 0", out, err) == 1,
+               "issue #52 trailing --seed exits 1");
+        expect(!err.empty(), "issue #52 trailing --seed writes stderr");
+        expect(run_dice("odds --seed 0 1d6", out, err) == 1,
+               "issue #52 odds rejects --seed");
+        expect(!err.empty(), "issue #52 odds --seed writes stderr");
+        expect(run_dice("analyze --seed 0 '1d6'", out, err) == 1,
+               "issue #52 analyze rejects --seed");
+        expect(!err.empty(), "issue #52 analyze --seed writes stderr");
+
+        expect(run_dice("roll --seed 7 'd6 --1'", out, err) == 0,
+               "issue #52 seeded roll d6 --1 succeeds");
+        expect(out == "dice 5\ntotal 6\n", "issue #52 roll d6 --1 seeded output");
+        expect(run_dice("odds d6 --1", out, err) == 0,
+               "issue #52 odds d6 --1 still succeeds with seed feature");
+        expect(out.find("\"expression\": \"1d6--1\"") != std::string::npos,
+               "issue #52 odds d6 --1 expression unchanged");
+
+        write_text_file(mode_path, "int\n");
+    }
+
         return finish_tests("dice_cli_test");
     } catch (const fs::filesystem_error& ex) {
         std::cerr << "dice_cli_test setup failed: " << ex.what() << '\n';

@@ -4,7 +4,9 @@
 #include "odds/bigint.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -12,6 +14,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -88,7 +91,7 @@ void save_mode(Mode mode) {
 }
 
 void print_help() {
-    std::cout << "dice roll [--mode int|float] <expr>\n"
+    std::cout << "dice roll [--mode int|float] [--seed N] <expr>\n"
               << "                     roll and print faces, then the total\n"
               << "dice odds [--mode int|float] <expr>\n"
               << "                     print outcome weights as JSON\n"
@@ -100,22 +103,45 @@ void print_help() {
               << "dice --version       print the version\n"
               << "\n"
               << "Per-command --mode overrides the saved backend for one invocation.\n"
-              << "It must appear before the expression and does not change saved mode.\n";
+              << "It must appear before the expression and does not change saved mode.\n"
+              << "Optional --seed on roll fixes std::mt19937_64 for reproducible output in this\n"
+              << "build; it does not apply to odds or analyze.\n";
 }
 
 struct CommandOptions {
     std::optional<Mode> mode_override;
+    std::optional<std::uint64_t> seed;
 };
 
-void reject_misplaced_mode_option(char** argv, int from, int to) {
+void reject_misplaced_options(char** argv, int from, int to) {
     for (int i = from; i < to; ++i) {
-        if (std::string_view(argv[i]) == "--mode") {
+        const std::string_view token = argv[i];
+        if (token == "--mode" || token == "--seed") {
             fail("options must precede the expression");
         }
     }
 }
 
-CommandOptions parse_command_options(int argc, char** argv, int& index) {
+std::uint64_t parse_seed(std::string_view text) {
+    if (text.empty()) {
+        fail("--seed requires a non-negative integer");
+    }
+    if (text.front() == '-') {
+        fail("seed must be non-negative");
+    }
+    std::uint64_t value = 0;
+    const auto result =
+        std::from_chars(text.data(), text.data() + text.size(), value);
+    if (result.ec == std::errc::result_out_of_range) {
+        fail("seed out of range");
+    }
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+        fail("seed must be a non-negative integer");
+    }
+    return value;
+}
+
+CommandOptions parse_command_options(int argc, char** argv, int& index, bool allow_seed) {
     CommandOptions options;
     while (index < argc) {
         const std::string_view token = argv[index];
@@ -127,6 +153,20 @@ CommandOptions parse_command_options(int argc, char** argv, int& index) {
                 fail("--mode requires int or float");
             }
             options.mode_override = parse_mode(argv[index + 1]);
+            index += 2;
+            continue;
+        }
+        if (token == "--seed") {
+            if (!allow_seed) {
+                fail("unknown option");
+            }
+            if (options.seed) {
+                fail("duplicate --seed");
+            }
+            if (index + 1 >= argc) {
+                fail("--seed requires a non-negative integer");
+            }
+            options.seed = parse_seed(argv[index + 1]);
             index += 2;
             continue;
         }
@@ -236,11 +276,11 @@ int run(int argc, char** argv) {
 
     if (command == "analyze") {
         int index = 2;
-        const CommandOptions options = parse_command_options(argc, argv, index);
+        const CommandOptions options = parse_command_options(argc, argv, index, false);
         if (index >= argc) {
             fail("usage: dice analyze [--mode int|float] <expr> [sd...]");
         }
-        reject_misplaced_mode_option(argv, index + 1, argc);
+        reject_misplaced_options(argv, index + 1, argc);
         if (index + 1 < argc) {
             long double probe = 0;
             if (!parse_number(argv[index + 1], probe)) {
@@ -267,17 +307,27 @@ int run(int argc, char** argv) {
     if (command != "roll" && command != "odds") {
         fail("unknown command");
     }
+    const bool allow_seed = (command == "roll");
     int index = 2;
-    const CommandOptions options = parse_command_options(argc, argv, index);
+    const CommandOptions options = parse_command_options(argc, argv, index, allow_seed);
     if (index >= argc) {
-        fail(std::string("usage: dice ") + std::string(command) + " [--mode int|float] <expr>");
+        const char* usage_suffix = allow_seed ? " [--mode int|float] [--seed N] <expr>"
+                                              : " [--mode int|float] <expr>";
+        fail(std::string("usage: dice ") + std::string(command) + usage_suffix);
     }
-    reject_misplaced_mode_option(argv, index, argc);
+    reject_misplaced_options(argv, index, argc);
 
     const std::string expr = join_args(argc, argv, index);
     const Mode mode = resolve_mode(options);
     if (command == "roll") {
-        if (mode == Mode::integer) {
+        if (options.seed) {
+            std::mt19937_64 rng(*options.seed);
+            if (mode == Mode::integer) {
+                print_roll(dice::bigint::parse(expr).roll(rng));
+            } else {
+                print_roll(dice::long_double::parse(expr).roll(rng));
+            }
+        } else if (mode == Mode::integer) {
             print_roll(dice::bigint::parse(expr).roll());
         } else {
             print_roll(dice::long_double::parse(expr).roll());
