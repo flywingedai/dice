@@ -290,7 +290,8 @@ static int kept_total(std::vector<int> values, const std::vector<int>& ranks, bo
     return total;
 }
 
-static Odds keep_odds(const Odds& child, int times, const std::vector<int>& ranks, bool high) {
+static Odds keep_odds_enumerate(const Odds& child, int times, const std::vector<int>& ranks,
+                                bool high) {
     using Weight = std::decay_t<decltype(child.total())>;
     std::map<std::vector<int>, Weight> current;
     current[{}] = unit_weight<Weight>();
@@ -315,6 +316,41 @@ static Odds keep_odds(const Odds& child, int times, const std::vector<int>& rank
         check_status(dist.add(kept_total(tuple, ranks, high), weight), "keep odds");
     }
     return dist;
+}
+
+static Odds keep_odds_contiguous(const Odds& child, int times, const std::vector<int>& ranks,
+                                 bool high) {
+    using Weight = std::decay_t<decltype(child.total())>;
+    const int keep_count = static_cast<int>(ranks.size());
+    std::map<std::vector<int>, Weight> current;
+    current[{}] = unit_weight<Weight>();
+    for (int i = 0; i < times; ++i) {
+        std::map<std::vector<int>, Weight> next;
+        for (const auto& [tuple, weight] : current) {
+            for (const auto& entry : child.entries()) {
+                std::vector<int> grown = tuple;
+                grow_keep_relevant(grown, entry.data, keep_count, high);
+                next[grown] = weight_add(next[grown], weight_mul(weight, entry.weight));
+                if (next.size() > max_keep_tuples) {
+                    throw Error("keep odds exceed computation limit");
+                }
+            }
+        }
+        current = std::move(next);
+    }
+
+    Odds dist = make_odds();
+    for (const auto& [tuple, weight] : current) {
+        check_status(dist.add(kept_total(tuple, ranks, high), weight), "keep odds");
+    }
+    return dist;
+}
+
+static Odds keep_odds(const Odds& child, int times, const std::vector<int>& ranks, bool high) {
+    if (ranks_contiguous_from_one(ranks)) {
+        return keep_odds_contiguous(child, times, ranks, high);
+    }
+    return keep_odds_enumerate(child, times, ranks, high);
 }
 static void validate_for_roll(const Node& node) {
     switch (node.kind) {

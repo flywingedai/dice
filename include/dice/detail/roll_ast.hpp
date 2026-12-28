@@ -116,6 +116,23 @@ inline std::vector<int> consecutive_ranks(int count) {
     return ranks;
 }
 
+inline bool ranks_contiguous_from_one(const std::vector<int>& ranks) {
+    return ranks == consecutive_ranks(static_cast<int>(ranks.size()));
+}
+
+/// Extend a keep DP state with one roll, keeping only values relevant to top/bottom ranks.
+inline void grow_keep_relevant(std::vector<int>& tuple, int value, int keep_count, bool high) {
+    tuple.push_back(value);
+    std::sort(tuple.begin(), tuple.end());
+    if (static_cast<int>(tuple.size()) > keep_count) {
+        if (high) {
+            tuple.erase(tuple.begin());
+        } else {
+            tuple.pop_back();
+        }
+    }
+}
+
 inline int scaled_total(int value, int factor) {
     const long long scaled = static_cast<long long>(value) * static_cast<long long>(factor);
     if (scaled < std::numeric_limits<int>::min() || scaled > std::numeric_limits<int>::max()) {
