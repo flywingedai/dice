@@ -2,7 +2,7 @@
 
 ## 0.1.2 — 2026-12-27
 
-Dice 0.1.2 requires [`odds` 0.1.1](https://github.com/flywingedai/odds/releases/tag/v0.1.1) or newer, including checked integer addition in odds convolution.
+Dice 0.1.2 requires [`odds` 0.1.1](https://github.com/flywingedai/odds/releases/tag/v0.1.1) or newer for overflow-safe BigInt weight percents and the scale-safe ratio helper ([odds#38](https://github.com/flywingedai/odds/issues/38), [odds#39](https://github.com/flywingedai/odds/pull/39)).
 
 ### Added
 
