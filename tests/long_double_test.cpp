@@ -8,5 +8,6 @@ int main() {
                                                        dice::long_double::save);
     test_probability_fraction_precision(dice::long_double::parse);
     test_explode_completeness<dice::long_double::Roll>(dice::long_double::parse);
+    test_keep_odds_optimization<dice::long_double::Roll>();
     return finish_tests("dice_long_double_test");
 }

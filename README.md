@@ -110,7 +110,7 @@ Unlimited explode throws when the full inner support proves every outcome still 
 
 ## Limits
 
-A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at most 10 rolls and 10000 intermediate combinations. Explode max is at most 20. Any odds table is limited to 2000 outcomes, including a weighted die with more than 2000 distinct faces. Expressions that exceed these limits throw `dice::Error`.
+A die has at most 1000 sides. A repeated roll count is at most 100. Keep uses at most 10 rolls and 10000 intermediate combinations while odds are built; contiguous `khN` / `klN` rank lists use a smaller DP state keyed by the kept dice, but arbitrary rank lists still enumerate full sorted pools and hit that cap sooner (for example `10d20k2`). Explode max is at most 20. Any odds table is limited to 2000 outcomes, including a weighted die with more than 2000 distinct faces. Expressions that exceed these limits throw `dice::Error`.
 
 ## Odds output
 

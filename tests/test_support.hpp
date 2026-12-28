@@ -3,6 +3,7 @@
 #include "dice/bigint.hpp"
 #include "dice/detail/hooks.hpp"
 #include "dice/detail/roll.hpp"
+#include "dice/detail/roll_ast.hpp"
 #include "dice/error.hpp"
 #include "dice/long_double.hpp"
 #include "dice/round_mode.hpp"
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <random>
 #include <string>
 #include <type_traits>
@@ -402,8 +404,8 @@ void test_backend(const char* suite_name) {
         expect(throws_error([&] { (void)Roll::die(2147483647); }), "d(INT_MAX) throws");
         expect(throws_error([&] { (void)(101 * Roll::die(6)); }), "101d6 throws");
         expect(throws_error([&] { (void)Roll::die(6).keep_high(11, 1); }), "keep 11 times throws");
-        expect(throws_error([&] { (void)Roll::die(20).keep_high(10, 1).odds(); }),
-               "10d20kh1 exceeds keep combinations");
+        expect(Roll::die(20).keep_high(10, 1).odds().size() > 0,
+               "10d20kh1 contiguous keep odds");
         expect(throws_error([&] { (void)Roll::die(6).explode_ge(6, 21); }), "explode max 21 throws");
         expect(throws_error([&] { (void)Roll::die(6).explode_ge(6, 500); }),
                "explode max 500 throws");
@@ -526,6 +528,121 @@ void test_backend(const char* suite_name) {
     }
 
     (void)suite_name;
+}
+
+template <class Roll>
+void test_keep_odds_optimization() {
+    using odds_type = typename Roll::odds_type;
+    using Weight = std::decay_t<decltype(typename odds_type::Entry{}.weight)>;
+
+    auto throws_error = [](auto&& fn) {
+        try {
+            fn();
+            return false;
+        } catch (const dice::Error&) {
+            return true;
+        }
+    };
+
+    auto odds_mass_map = [](const odds_type& dist) {
+        std::map<int, Weight> masses;
+        for (const auto& entry : dist.entries()) {
+            masses[entry.data] =
+                dice::detail::weight_add(masses[entry.data], entry.weight);
+        }
+        return masses;
+    };
+
+    auto brute_keep_mass_map = [&](const odds_type& child, int times,
+                                   const std::vector<int>& ranks, bool high) {
+        std::vector<std::pair<int, Weight>> faces;
+        faces.reserve(child.size());
+        for (const auto& entry : child.entries()) {
+            faces.push_back({entry.data, entry.weight});
+        }
+        std::map<std::vector<int>, Weight> current;
+        current[{}] = dice::detail::unit_weight<Weight>();
+        for (int i = 0; i < times; ++i) {
+            std::map<std::vector<int>, Weight> next;
+            for (const auto& [tuple, tuple_weight] : current) {
+                for (const auto& [face, face_weight] : faces) {
+                    std::vector<int> grown = tuple;
+                    grown.push_back(face);
+                    std::sort(grown.begin(), grown.end());
+                    next[grown] = dice::detail::weight_add(
+                        next[grown], dice::detail::weight_mul(tuple_weight, face_weight));
+                }
+            }
+            current = std::move(next);
+        }
+        std::map<int, Weight> masses;
+        for (const auto& [tuple, tuple_weight] : current) {
+            const int total = dice::detail::kept_total(tuple, ranks, high);
+            masses[total] =
+                dice::detail::weight_add(masses[total], tuple_weight);
+        }
+        return masses;
+    };
+
+    auto masses_match = [&](const std::map<int, Weight>& left,
+                            const std::map<int, Weight>& right, const char* label) {
+        if (left.size() != right.size()) {
+            expect(false, label);
+            return;
+        }
+        for (const auto& [total, mass] : left) {
+            const auto it = right.find(total);
+            if constexpr (std::is_same_v<Weight, odds::BigInt>) {
+                if (it == right.end() || it->second != mass) {
+                    expect(false, label);
+                    return;
+                }
+            } else {
+                if (it == right.end() ||
+                    !near(dice::detail::weight_to_long_double(it->second),
+                          dice::detail::weight_to_long_double(mass), 1e-12L)) {
+                    expect(false, label);
+                    return;
+                }
+            }
+        }
+        expect(true, label);
+    };
+
+    auto expect_matches_brute = [&](const Roll& roll, const odds_type& child, int times,
+                                    std::vector<int> ranks, bool high, const char* label) {
+        masses_match(odds_mass_map(roll.odds()), brute_keep_mass_map(child, times, ranks, high),
+                     label);
+    };
+
+    const auto d6 = Roll::die(6);
+    expect_matches_brute(d6.keep_high(3, 1), d6.odds(), 3, {1}, true, "3d6kh1 matches brute");
+    expect_matches_brute(d6.keep_high(4, 3), d6.odds(), 4, {1, 2, 3}, true, "4d6kh3 matches brute");
+    expect_matches_brute(d6.keep_low(4, 2), d6.odds(), 4, {1, 2}, false, "4d6kl2 matches brute");
+    expect_matches_brute(d6.keep_high(10, 1), d6.odds(), 10, {1}, true, "10d6kh1 matches brute");
+
+    const Roll weighted = Roll::weighted({{1, 1}, {3, 1}, {6, 2}});
+    expect_matches_brute(weighted.keep_high(3, 2), weighted.odds(), 3, {1, 2}, true,
+                         "weighted 3-roll kh2 matches brute");
+
+    const Roll tied = Roll::weighted({{5, 1}, {5, 2}, {6, 1}});
+    expect_matches_brute(tied.keep_high(3, 1), tied.odds(), 3, {1}, true,
+                         "tied weighted kh1 matches brute");
+
+    const Roll shifted = Roll::die(4) + Roll::constant(-2);
+    expect_matches_brute(shifted.keep_high(3, 1), shifted.odds(), 3, {1}, true,
+                         "shifted 3d4-2 kh1 matches brute");
+    expect_matches_brute(shifted.keep_low(3, 2), shifted.odds(), 3, {1, 2}, false,
+                         "shifted 3d4-2 kl2 matches brute");
+
+    const Roll arbitrary = d6.keep(4, {2, 3}, true);
+    expect_matches_brute(arbitrary, d6.odds(), 4, {2, 3}, true, "4d6k2,3 matches brute");
+
+    expect(Roll::die(20).keep_high(10, 1).odds().size() > 0, "10d20kh1 odds table builds");
+    expect(Roll::die(20).keep_low(10, 1).odds().size() > 0, "10d20kl1 odds table builds");
+
+    expect(throws_error([&] { (void)Roll::die(20).keep(10, {2}, true).odds(); }),
+           "10d20k2 still hits keep combination limit");
 }
 
 template <class Parse, class Save>
@@ -989,13 +1106,14 @@ void test_strings(Parse parse, Save save) {
     }
     expect(scaled_overflow, "parsed scaled total overflow throws");
 
-    bool huge_keep_odds = false;
+    expect(parse("10d20kh1").odds().size() > 0, "parsed 10d20kh1 contiguous keep odds");
+    bool oversized_arbitrary_keep = false;
     try {
-        (void)parse("10d20kh1").odds();
+        (void)parse("10d20k2").odds();
     } catch (const dice::Error&) {
-        huge_keep_odds = true;
+        oversized_arbitrary_keep = true;
     }
-    expect(huge_keep_odds, "parsed 10d20kh1 exceeds keep combinations");
+    expect(oversized_arbitrary_keep, "parsed 10d20k2 still exceeds keep combinations");
 
     bool always_threw = false;
     try {
