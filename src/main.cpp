@@ -88,14 +88,61 @@ void save_mode(Mode mode) {
 }
 
 void print_help() {
-    std::cout << "dice roll <expr>     roll and print faces, then the total\n"
-              << "dice odds <expr>     print outcome weights as JSON\n"
-              << "dice analyze <expr> [sd...]\n"
+    std::cout << "dice roll [--mode int|float] <expr>\n"
+              << "                     roll and print faces, then the total\n"
+              << "dice odds [--mode int|float] <expr>\n"
+              << "                     print outcome weights as JSON\n"
+              << "dice analyze [--mode int|float] <expr> [sd...]\n"
               << "                     one expression argument, then optional sd bands\n"
               << "dice mode [int|float]\n"
               << "                     show or set the odds backend\n"
               << "dice --help          show this help\n"
-              << "dice --version       print the version\n";
+              << "dice --version       print the version\n"
+              << "\n"
+              << "Per-command --mode overrides the saved backend for one invocation.\n"
+              << "It must appear before the expression and does not change saved mode.\n";
+}
+
+struct CommandOptions {
+    std::optional<Mode> mode_override;
+};
+
+void reject_misplaced_mode_option(char** argv, int from, int to) {
+    for (int i = from; i < to; ++i) {
+        if (std::string_view(argv[i]) == "--mode") {
+            fail("options must precede the expression");
+        }
+    }
+}
+
+CommandOptions parse_command_options(int argc, char** argv, int& index) {
+    CommandOptions options;
+    while (index < argc) {
+        const std::string_view token = argv[index];
+        if (token == "--mode") {
+            if (options.mode_override) {
+                fail("duplicate --mode");
+            }
+            if (index + 1 >= argc) {
+                fail("--mode requires int or float");
+            }
+            options.mode_override = parse_mode(argv[index + 1]);
+            index += 2;
+            continue;
+        }
+        if (token.starts_with("--")) {
+            fail("unknown option");
+        }
+        break;
+    }
+    return options;
+}
+
+Mode resolve_mode(const CommandOptions& options) {
+    if (options.mode_override) {
+        return *options.mode_override;
+    }
+    return load_mode();
 }
 
 bool parse_number(std::string_view text, long double& value) {
@@ -188,24 +235,27 @@ int run(int argc, char** argv) {
     }
 
     if (command == "analyze") {
-        if (argc < 3) {
-            fail("usage: dice analyze <expr> [sd...]");
+        int index = 2;
+        const CommandOptions options = parse_command_options(argc, argv, index);
+        if (index >= argc) {
+            fail("usage: dice analyze [--mode int|float] <expr> [sd...]");
         }
-        if (argc > 3) {
+        reject_misplaced_mode_option(argv, index + 1, argc);
+        if (index + 1 < argc) {
             long double probe = 0;
-            if (!parse_number(argv[3], probe)) {
+            if (!parse_number(argv[index + 1], probe)) {
                 fail("expression must be a single argument; quote expressions with spaces");
             }
         }
-        const std::string expr = argv[2];
+        const std::string expr = argv[index];
         std::vector<long double> sds{1};
-        for (int i = 3; i < argc; ++i) {
+        for (int i = index + 1; i < argc; ++i) {
             const long double sd = parse_sd(argv[i]);
             if (std::find(sds.begin(), sds.end(), sd) == sds.end()) {
                 sds.push_back(sd);
             }
         }
-        const Mode mode = load_mode();
+        const Mode mode = resolve_mode(options);
         if (mode == Mode::integer) {
             print_analyze(dice::bigint::parse(expr), mode, sds);
         } else {
@@ -217,12 +267,15 @@ int run(int argc, char** argv) {
     if (command != "roll" && command != "odds") {
         fail("unknown command");
     }
-    if (argc < 3) {
-        fail(std::string("usage: dice ") + std::string(command) + " <expr>");
+    int index = 2;
+    const CommandOptions options = parse_command_options(argc, argv, index);
+    if (index >= argc) {
+        fail(std::string("usage: dice ") + std::string(command) + " [--mode int|float] <expr>");
     }
+    reject_misplaced_mode_option(argv, index, argc);
 
-    const std::string expr = join_args(argc, argv, 2);
-    const Mode mode = load_mode();
+    const std::string expr = join_args(argc, argv, index);
+    const Mode mode = resolve_mode(options);
     if (command == "roll") {
         if (mode == Mode::integer) {
             print_roll(dice::bigint::parse(expr).roll());

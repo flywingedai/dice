@@ -752,6 +752,104 @@ int main(int argc, char** argv) {
     expect(run_dice("odds '100(4d6>=14)'", out, err) == 0, "issue #44 huge pool odds succeeds");
     expect(odds_percents_are_finite(out), "huge pool odds percents are finite decimals");
 
+    // Issue #51: per-command --mode overrides saved mode without writing config.
+    {
+        const fs::path mode_path = g_config / "dice" / "mode";
+        write_text_file(mode_path, "float\n");
+        expect(read_file(mode_path) == "float\n", "issue #51 setup saved float mode");
+
+        expect(run_dice("odds --mode int 2d6", out, err) == 0,
+               "issue #51 --mode int overrides saved float");
+        expect(out.find("\"mode\": \"int\"") != std::string::npos,
+               "issue #51 overridden odds json reports int");
+        expect(out.find("\"total\": 36") != std::string::npos, "issue #51 int odds total mass");
+        expect(read_file(mode_path) == "float\n", "issue #51 success leaves saved float mode");
+
+        expect(run_dice("odds --mode float 1d6", out, err) == 0,
+               "issue #51 explicit float with saved float");
+        expect(out.find("\"mode\": \"float\"") != std::string::npos,
+               "issue #51 odds json reports explicit float");
+        expect(read_file(mode_path) == "float\n",
+               "issue #51 explicit float leaves saved mode unchanged");
+
+        write_text_file(mode_path, "maybe\n");
+        expect(run_dice("odds --mode int 1d6", out, err) == 0,
+               "issue #51 --mode int bypasses invalid saved config");
+        expect(out.find("\"mode\": \"int\"") != std::string::npos,
+               "issue #51 invalid saved config still honors override");
+        expect(read_file(mode_path) == "maybe\n",
+               "issue #51 override does not repair invalid saved config");
+
+        expect(run_dice("odds --mode int --mode float 1d6", out, err) == 1,
+               "issue #51 duplicate --mode exits 1");
+        expect(!err.empty(), "issue #51 duplicate --mode writes stderr");
+        expect(read_file(mode_path) == "maybe\n",
+               "issue #51 duplicate --mode leaves saved config unchanged");
+
+        expect(run_dice("odds --mode", out, err) == 1, "issue #51 bare --mode exits 1");
+        expect(!err.empty(), "issue #51 bare --mode writes stderr");
+        expect(read_file(mode_path) == "maybe\n",
+               "issue #51 bare --mode leaves saved config unchanged");
+
+        expect(run_dice("odds --mode bogus 1d6", out, err) == 1,
+               "issue #51 invalid --mode value exits 1");
+        expect(!err.empty(), "issue #51 invalid --mode value writes stderr");
+        expect(read_file(mode_path) == "maybe\n",
+               "issue #51 invalid --mode leaves saved config unchanged");
+
+        expect(run_dice("odds 1d6 --mode int", out, err) == 1,
+               "issue #51 trailing --mode exits 1");
+        expect(!err.empty(), "issue #51 trailing --mode writes stderr");
+        expect(read_file(mode_path) == "maybe\n",
+               "issue #51 trailing --mode leaves saved config unchanged");
+
+        expect(run_dice("odds --mode int 2 d6", out, err) == 0,
+               "issue #51 spaced expression after --mode succeeds");
+        expect(out.find("\"expression\": \"2 d6\"") != std::string::npos ||
+                   out.find("\"expression\": \"2d6\"") != std::string::npos,
+               "issue #51 spaced expression is preserved in json");
+        expect(run_dice("odds --mode int '4d6k2+-4'", out, err) == 0,
+               "issue #51 negative literal with --mode succeeds");
+        expect(out.find("\"expression\": \"(4d6k2)+-4\"") != std::string::npos,
+               "issue #51 negative literal expression preserved");
+
+        expect(run_dice("roll --mode int 1d6", out, err) == 0,
+               "issue #51 roll --mode int succeeds");
+        expect(read_file(mode_path) == "maybe\n", "issue #51 roll leaves saved config unchanged");
+
+        expect(run_dice("analyze --mode int '2d6' 2", out, err) == 0,
+               "issue #51 analyze --mode quoted expression succeeds");
+        expect(out.find("\"mode\": \"int\"") != std::string::npos,
+               "issue #51 analyze override reports int mode");
+        expect(out.find("{\"sd\": 2,") != std::string::npos,
+               "issue #51 analyze --mode still accepts sd bands");
+        expect(read_file(mode_path) == "maybe\n",
+               "issue #51 analyze leaves saved config unchanged");
+
+        expect(run_dice("analyze --mode int 2 d6 3", out, err) == 1,
+               "issue #51 analyze split expression after --mode exits 1");
+        expect(out.empty(), "issue #51 analyze split expression writes no stdout");
+        expect(!err.empty(), "issue #51 analyze split expression writes stderr");
+
+        expect(run_dice("analyze 2d6 --mode int", out, err) == 1,
+               "issue #51 analyze trailing --mode exits 1");
+        expect(!err.empty(), "issue #51 analyze trailing --mode writes stderr");
+
+        write_text_file(mode_path, "int\n");
+        expect(run_dice("odds d6 --1", out, err) == 0,
+               "issue #51 spaced d6 minus negative one succeeds");
+        expect(out.find("\"expression\": \"1d6--1\"") != std::string::npos,
+               "issue #51 d6 --1 saves as die minus negative one");
+        expect(out.find("\"value\": 2, \"weight\": 1") != std::string::npos,
+               "issue #51 d6--1 includes totals starting at 2");
+        expect(run_dice("odds d6 -- 1", out, err) == 0,
+               "issue #51 spaced d6 -- 1 succeeds");
+        expect(out.find("\"expression\": \"1d6--1\"") != std::string::npos,
+               "issue #51 d6 -- 1 joins to die minus negative one");
+
+        write_text_file(mode_path, "int\n");
+    }
+
         return finish_tests("dice_cli_test");
     } catch (const fs::filesystem_error& ex) {
         std::cerr << "dice_cli_test setup failed: " << ex.what() << '\n';

@@ -36,6 +36,8 @@ dice roll 2d6
 dice odds 2d6
 dice analyze 2d6
 dice analyze 2d6 1 2 3
+dice odds --mode float 2d6
+dice analyze --mode int '2d6' 2
 dice mode int
 dice mode float
 dice --help
@@ -43,6 +45,8 @@ dice --version
 ```
 
 `dice roll` prints every contributing face, then the total. `dice odds` and `dice analyze` print JSON. `int` mode writes exact weights and percents with 4 significant figures. `float` mode writes percents with 4 significant figures. The default mode is `int`, stored in `$XDG_CONFIG_HOME/dice/mode` or `~/.config/dice/mode`. If neither location is set, `roll`, `odds`, and `analyze` use `int`.
+
+`roll`, `odds`, and `analyze` accept an optional leading `--mode int` or `--mode float` before the expression. That choice applies only to the current invocation and does not read or update the saved mode file. Precedence is: explicit `--mode`, then the saved mode from `dice mode`, then the default `int` when no config is available. `--mode` must appear before the expression; duplicate or malformed `--mode` values are rejected.
 
 Quote expressions that contain `>`, `<`, `!`, `{`, `}`, `[`, or `]`:
 
