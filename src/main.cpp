@@ -107,10 +107,9 @@ struct CommandOptions {
     std::optional<Mode> mode_override;
 };
 
-void reject_options_after_expression(int argc, char** argv, int expr_start) {
-    for (int i = expr_start; i < argc; ++i) {
-        const std::string_view token = argv[i];
-        if (token == "--mode" || token.starts_with("--")) {
+void reject_misplaced_mode_option(char** argv, int from, int to) {
+    for (int i = from; i < to; ++i) {
+        if (std::string_view(argv[i]) == "--mode") {
             fail("options must precede the expression");
         }
     }
@@ -241,16 +240,11 @@ int run(int argc, char** argv) {
         if (index >= argc) {
             fail("usage: dice analyze [--mode int|float] <expr> [sd...]");
         }
+        reject_misplaced_mode_option(argv, index + 1, argc);
         if (index + 1 < argc) {
             long double probe = 0;
             if (!parse_number(argv[index + 1], probe)) {
                 fail("expression must be a single argument; quote expressions with spaces");
-            }
-        }
-        for (int i = index + 1; i < argc; ++i) {
-            const std::string_view token = argv[i];
-            if (token == "--mode" || token.starts_with("--")) {
-                fail("options must precede the expression");
             }
         }
         const std::string expr = argv[index];
@@ -278,7 +272,7 @@ int run(int argc, char** argv) {
     if (index >= argc) {
         fail(std::string("usage: dice ") + std::string(command) + " [--mode int|float] <expr>");
     }
-    reject_options_after_expression(argc, argv, index);
+    reject_misplaced_mode_option(argv, index, argc);
 
     const std::string expr = join_args(argc, argv, index);
     const Mode mode = resolve_mode(options);

@@ -836,6 +836,18 @@ int main(int argc, char** argv) {
         expect(!err.empty(), "issue #51 analyze trailing --mode writes stderr");
 
         write_text_file(mode_path, "int\n");
+        expect(run_dice("odds d6 --1", out, err) == 0,
+               "issue #51 spaced d6 minus negative one succeeds");
+        expect(out.find("\"expression\": \"1d6--1\"") != std::string::npos,
+               "issue #51 d6 --1 saves as die minus negative one");
+        expect(out.find("\"value\": 2, \"weight\": 1") != std::string::npos,
+               "issue #51 d6--1 includes totals starting at 2");
+        expect(run_dice("odds d6 -- 1", out, err) == 0,
+               "issue #51 spaced d6 -- 1 succeeds");
+        expect(out.find("\"expression\": \"1d6--1\"") != std::string::npos,
+               "issue #51 d6 -- 1 joins to die minus negative one");
+
+        write_text_file(mode_path, "int\n");
     }
 
         return finish_tests("dice_cli_test");
